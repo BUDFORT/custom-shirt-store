@@ -7,12 +7,12 @@ export default function Home() {
     <>
       <section className="hero shell">
         <div className="hero-copy">
-          <p className="eyebrow">Independent essentials · Drop 01</p>
+          <p className="eyebrow">Premium blanks · Original graphics · Made personal</p>
           <h1>Built for the<br /><em>everyday.</em></h1>
-          <p className="hero-dek">Premium-weight tees, precise fits, and no noise. Designed for the rhythm of the city.</p>
+          <p className="hero-dek">Premium blanks and original streetwear, ready to wear or make your own.</p>
           <div className="hero-actions">
             <Link className="button button-dark" href="/products">Shop the collection <span>↗</span></Link>
-            <Link className="text-link" href="/about">Our approach →</Link>
+            <Link className="text-link" href={`/customize/${products[0].slug}?color=${encodeURIComponent(products[0].colors[0].name)}&size=${products[0].sizes[2]}`}>Preview customization →</Link>
           </div>
         </div>
         <div className="hero-art" aria-label="Abstract placeholder for the heavyweight black T-shirt campaign">
@@ -23,7 +23,7 @@ export default function Home() {
       </section>
 
       <section className="ticker" aria-label="Product qualities">
-        <div>240 GSM COTTON <span>✦</span> RELAXED SILHOUETTES <span>✦</span> SMALL-BATCH PRODUCTION <span>✦</span> MADE TO BE WORN</div>
+        <div>READY TO WEAR <span>✦</span> ORIGINAL GRAPHICS <span>✦</span> CUSTOMIZER PREVIEW <span>✦</span> SAMPLE COLLECTION</div>
       </section>
 
       <section className="section shell">
@@ -39,7 +39,7 @@ export default function Home() {
       <section className="manifesto">
         <div className="shell manifesto-grid">
           <p className="eyebrow">The uniform, reconsidered</p>
-          <div><h2>Less, but <em>better.</em></h2><p>We obsess over the things that matter: hand feel, drape, and durability. Every piece earns its place in your rotation.</p><Link className="button button-light" href="/about">Read our story</Link></div>
+          <div><h2>Less, but <em>better.</em></h2><p>We focus on proportion, visual restraint, and original ideas. Final garment specifications will be confirmed before launch.</p><Link className="button button-light" href="/about">Read our story</Link></div>
         </div>
       </section>
     </>

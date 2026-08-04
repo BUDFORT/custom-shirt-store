@@ -132,3 +132,37 @@ h1 em,h2 em { font-family:Georgia,serif; font-weight:400; text-transform:none; }
 .customize-footer-action p { color:#55534e; font-size:11px; }
 @media(max-width:800px){.customize-header{grid-template-columns:1fr;gap:50px;padding-top:35px}.customize-product-summary{max-width:520px}.customize-workspace{grid-template-columns:1fr}.customize-tools{border-right:0;border-bottom:1px solid var(--ink)}.gallery-thumbnails button>span{font-size:8px}.customize-footer-action{align-items:flex-start;gap:20px;flex-direction:column-reverse}}
 @media(max-width:480px){.gallery-thumbnails{gap:6px}.gallery-thumbnails button>span{padding-inline:5px;letter-spacing:.07em}.customize-product-summary{grid-template-columns:110px 1fr}.customize-product-summary .product-visual{width:110px}.customize-tools,.live-preview{padding:25px 20px}.preview-label{align-items:flex-start;gap:14px;flex-direction:column}.location-options{grid-template-columns:1fr}}
+
+/* Phase 1 launch-readiness */
+.nav-links a,.cart-link { position:relative; }
+.nav-links a.active:after,.cart-link.active:after { content:""; position:absolute; left:0; right:0; bottom:-8px; height:2px; background:var(--ink); }
+.customizer-disclaimer { margin:9px 0 0; color:#55534e; font-size:11px; line-height:1.5; }
+.product-reassurance { margin-top:30px; padding:22px 0; border-block:1px solid var(--line); }
+.product-reassurance h2 { margin:0 0 16px; font:600 15px var(--font-display); text-transform:uppercase; letter-spacing:.05em; }
+.product-reassurance ul { list-style:none; margin:0; padding:0; }
+.product-reassurance li { display:grid; grid-template-columns:80px 1fr; gap:12px; padding:10px 0; border-top:1px solid var(--line); font-size:12px; line-height:1.55; }
+.product-reassurance li strong { text-transform:uppercase; font-size:9px; letter-spacing:.1em; }
+.product-reassurance li span { color:#55534e; }
+.product-reassurance>a,.information-grid a,.policy-content a { display:inline-block; margin-top:12px; border-bottom:1px solid; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.08em; }
+.product-information { margin-top:100px; padding:55px 0; border-block:1px solid var(--ink); }
+.product-information-header { display:grid; grid-template-columns:1fr 2fr; margin-bottom:38px; }
+.product-information-header h2 { margin:0; font:600 clamp(34px,4vw,56px)/.95 var(--font-display); letter-spacing:-.05em; text-transform:uppercase; }
+.information-grid { display:grid; grid-template-columns:1.2fr 1fr .8fr; gap:5vw; }
+.information-grid h3 { margin:0 0 16px; font:600 18px var(--font-display); }
+.information-grid p,.information-grid li { color:#55534e; font-size:13px; line-height:1.65; }
+.information-grid ul { padding-left:18px; }
+.information-grid small { display:block; margin-top:18px; color:#55534e; font-size:10px; line-height:1.5; }
+.customizer-status { display:flex; gap:18px; padding:14px 18px; background:var(--acid); font-size:12px; line-height:1.5; }
+.customizer-status strong { flex:0 0 auto; text-transform:uppercase; font-size:10px; letter-spacing:.12em; }
+.policy-header { max-width:900px; }
+.policy-header h1 { margin:0; font:600 clamp(58px,8vw,108px)/.88 var(--font-display); letter-spacing:-.07em; text-transform:uppercase; }
+.policy-header>p:last-of-type { max-width:650px; margin:28px 0; color:#55534e; font-size:17px; line-height:1.65; }
+.draft-notice { display:flex; gap:20px; padding:18px; background:var(--acid); font-size:12px; line-height:1.5; }
+.draft-notice strong { flex:0 0 auto; text-transform:uppercase; font-size:10px; letter-spacing:.12em; }
+.policy-content { max-width:800px; margin-top:65px; }
+.policy-content section { padding:30px 0; border-top:1px solid var(--line); }
+.policy-content h2 { margin:0 0 14px; font:600 25px var(--font-display); letter-spacing:-.03em; }
+.policy-content p { color:#44433f; line-height:1.7; }
+@media(max-width:800px){.nav-links a.active:after{bottom:-5px}.product-information{margin-top:70px}.product-information-header{grid-template-columns:1fr}.information-grid{grid-template-columns:1fr;gap:35px}.related .product-card:last-child,.related .product-card:nth-child(2){display:block}.related-products{display:flex; gap:14px; overflow-x:auto; scroll-snap-type:x mandatory; padding:3px 14vw 24px 3px; scrollbar-width:thin}.related-products .product-card{display:block; flex:0 0 72vw; scroll-snap-align:start}.draft-notice,.customizer-status{flex-direction:column;gap:7px}}
+@media(max-width:480px){.product-reassurance li{grid-template-columns:1fr;gap:4px}.related-products .product-card{flex-basis:82vw}.policy-header h1{font-size:16vw}}
+@media(prefers-reduced-motion:reduce){.related-products{scroll-behavior:auto}}
