@@ -1,0 +1,10 @@
+import { createOrderDraft } from "../../checkout/order-draft.ts";
+import type { CheckoutAddressDto } from "../../checkout/types.ts";
+import { parseStripeSandboxRequest } from "./request.ts";
+import { calculateStripeSandboxPricing } from "./sandbox-pricing.ts";
+import { projectStripeCheckout } from "./projection.ts";
+import { deduplicatePayment, paymentAttemptIdentity } from "./idempotency.ts";
+import { StripePaymentError, sanitizedStripePaymentError } from "./errors.ts";
+import type { StripePaymentDependencies } from "./types.ts";
+
+export function createStripePaymentService(dependencies:StripePaymentDependencies){return{async create(raw:unknown){const input=parseStripeSandboxRequest(raw);const config=dependencies.config();const now=dependencies.now?.()??new Date();const identity=paymentAttemptIdentity(input,now);return deduplicatePayment(identity.idempotencyKey,async()=>{try{const validated=await dependencies.validateCart(input.cart.items);if(validated.corrections.length)throw new StripePaymentError("CART_CORRECTIONS_REQUIRED","Review cart updates before continuing to Stripe test checkout.",409,validated.corrections);const billing:CheckoutAddressDto=input.billingAddress.sameAsShipping?{...input.shippingAddress}:{...input.billingAddress.address};const pricing=calculateStripeSandboxPricing({items:validated.items,shippingAddress:input.shippingAddress,discountCodes:input.discountCodes,requestedShippingServiceId:input.shippingSelection?.serviceId});const draft=createOrderDraft({customer:input.customer,shippingAddress:input.shippingAddress,billingAddress:billing,items:validated.items,pricing,validatedAt:validated.validatedAt,now});const stripeInput=projectStripeCheckout(draft,identity.correlationId);const result=await dependencies.gateway.createCheckout(stripeInput,{idempotencyKey:identity.idempotencyKey,siteUrl:config.siteUrl});if(!result.url)throw new StripePaymentError("STRIPE_UNAVAILABLE","Stripe test checkout is temporarily unavailable. Please try again.",502);return{checkoutUrl:result.url};}catch(error){throw sanitizedStripePaymentError(error);}});}};}

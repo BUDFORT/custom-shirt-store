@@ -1,0 +1,2 @@
+import type { StripeSandboxRequest } from "../../lib/payments/stripe/types.ts";
+export const stripeRequest=(overrides:Partial<StripeSandboxRequest>={}):StripeSandboxRequest=>({customer:{email:"buyer@example.com",firstName:"Ada",lastName:"Buyer"},shippingAddress:{recipient:"Ada Buyer",line1:"123 Test Street",city:"Brooklyn",region:"NY",postalCode:"11201",countryCode:"US"},billingAddress:{sameAsShipping:true},cart:{items:[{variantId:"v1",quantity:2}]},discountCodes:[],shippingSelection:{serviceId:"stripe-sandbox-standard"},...overrides});

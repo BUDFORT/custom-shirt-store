@@ -1,0 +1,2 @@
+import Link from "next/link";
+export default function StripeSandboxCancelledPage(){return <main className="shell page-wrap stripe-return-page"><p className="eyebrow">Stripe test mode</p><h1>Test checkout cancelled</h1><p>The Stripe test checkout was cancelled. No order was created and inventory was not reserved.</p><div><Link className="button button-dark" href="/checkout">Return to checkout</Link><Link className="text-link" href="/cart">Return to cart</Link></div></main>;}

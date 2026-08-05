@@ -1,0 +1,5 @@
+import { createHash } from "node:crypto";
+import type { StripeSandboxRequest } from "./types.ts";
+const BUCKET_MS=5*60_000;const DEDUPE_MS=30_000;const pending=new Map<string,{expires:number,promise:Promise<{checkoutUrl:string}>}>();
+export function paymentAttemptIdentity(input:StripeSandboxRequest,now=new Date()){const canonical={...input,cart:{items:[...input.cart.items].sort((a,b)=>a.variantId.localeCompare(b.variantId))},bucket:Math.floor(now.getTime()/BUCKET_MS)};const hash=createHash("sha256").update(JSON.stringify(canonical)).digest("hex");return{correlationId:`sandbox-${hash.slice(0,24)}`,idempotencyKey:`stripe-sandbox-${hash}`};}
+export function deduplicatePayment(key:string,work:()=>Promise<{checkoutUrl:string}>,now=Date.now()){for(const [entryKey,entry] of pending)if(entry.expires<=now)pending.delete(entryKey);const existing=pending.get(key);if(existing&&existing.expires>now)return existing.promise;const promise=work().finally(()=>{const timer=setTimeout(()=>{const current=pending.get(key);if(current?.promise===promise)pending.delete(key);},DEDUPE_MS);timer.unref?.();});pending.set(key,{expires:now+DEDUPE_MS,promise});return promise;}

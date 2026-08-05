@@ -1,0 +1,6 @@
+import { readStripeJson } from "./request.ts";
+import { StripePaymentError, sanitizedStripePaymentError } from "./errors.ts";
+
+const attempts=new Map<string,{count:number;reset:number}>();
+function rateLimit(request:Request){if(process.env.NODE_ENV==="production")return;const key=request.headers.get("x-forwarded-for")?.split(",")[0]?.trim()||"local";const now=Date.now();const current=attempts.get(key);if(!current||current.reset<=now){attempts.set(key,{count:1,reset:now+60_000});return;}current.count++;if(current.count>20)throw new StripePaymentError("RATE_LIMITED","Too many Stripe test checkout requests. Please wait and try again.",429);}
+export async function stripePaymentResponse(request:Request,create:(input:unknown)=>Promise<{checkoutUrl:string}>){try{rateLimit(request);const input=await readStripeJson(request);const result=await create(input);return Response.json({checkoutUrl:result.checkoutUrl},{status:200,headers:{"Cache-Control":"no-store"}});}catch(error){const safe=sanitizedStripePaymentError(error);const body=safe.code==="CART_CORRECTIONS_REQUIRED"?{error:{code:safe.code,message:safe.message},corrections:Array.isArray(safe.details)?safe.details:[]}:{error:{code:safe.code,message:safe.message}};return Response.json(body,{status:safe.status,headers:{"Cache-Control":"no-store"}});}}
