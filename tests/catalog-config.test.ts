@@ -1,0 +1,2 @@
+import test from"node:test";import assert from"node:assert/strict";import{getCatalogSource}from"../lib/catalog/config.ts";
+test("defaults to prisma",()=>{assert.equal(getCatalogSource(undefined),"prisma");assert.equal(getCatalogSource(""),"prisma");});test("static rollback is explicit",()=>assert.equal(getCatalogSource("static"),"static"));test("invalid sources fail configuration",()=>assert.throws(()=>getCatalogSource("automatic"),/CATALOG_SOURCE/));

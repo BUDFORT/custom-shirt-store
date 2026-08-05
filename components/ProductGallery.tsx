@@ -1,26 +1,6 @@
 "use client";
 import { KeyboardEvent, useRef, useState } from "react";
-import type { Product } from "@/lib/products";
+import type { CatalogProductDetail } from "@/lib/catalog/types";
 import { ProductVisual, type ProductView } from "./ProductVisual";
-
-const views: { id: ProductView; label: string }[] = [
-  { id: "front", label: "Front view" }, { id: "back", label: "Back view" }, { id: "detail", label: "Fabric and print detail" },
-];
-
-export function ProductGallery({ product }: { product: Product }) {
-  const [selected, setSelected] = useState<ProductView>("front");
-  const buttons = useRef<Array<HTMLButtonElement | null>>([]);
-  const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
-    let next = index;
-    if (event.key === "ArrowRight") next = (index + 1) % views.length;
-    else if (event.key === "ArrowLeft") next = (index - 1 + views.length) % views.length;
-    else if (event.key === "Home") next = 0;
-    else if (event.key === "End") next = views.length - 1;
-    else return;
-    event.preventDefault(); setSelected(views[next].id); buttons.current[next]?.focus();
-  };
-  return <section className="product-gallery" aria-label={`${product.name} image gallery`}>
-    <div className="gallery-main" aria-live="polite"><ProductVisual product={product} view={selected} className="detail-visual" /></div>
-    <div className="gallery-thumbnails" role="group" aria-label="Choose product image">{views.map((view, index) => <button key={view.id} ref={(node) => { buttons.current[index] = node; }} type="button" aria-label={`Show ${view.label.toLowerCase()}`} aria-pressed={selected === view.id} onClick={() => setSelected(view.id)} onKeyDown={(event) => onKeyDown(event, index)}><ProductVisual product={product} view={view.id} decorative /><span>{view.label}</span></button>)}</div>
-  </section>;
-}
+const fallbackViews:{id:ProductView;label:string}[]=[{id:"front",label:"Front view"},{id:"back",label:"Back view"},{id:"detail",label:"Fabric and print detail"}];
+export function ProductGallery({product}:{product:CatalogProductDetail}){const items=product.images.length?product.images.map((image)=>({id:image.id,label:image.altText,image,view:"front" as ProductView})):fallbackViews.map((item)=>({id:item.id,label:item.label,image:null,view:item.id}));const [selected,setSelected]=useState(0);const buttons=useRef<Array<HTMLButtonElement|null>>([]);const onKeyDown=(event:KeyboardEvent<HTMLButtonElement>,index:number)=>{let next=index;if(event.key==="ArrowRight")next=(index+1)%items.length;else if(event.key==="ArrowLeft")next=(index-1+items.length)%items.length;else if(event.key==="Home")next=0;else if(event.key==="End")next=items.length-1;else return;event.preventDefault();setSelected(next);buttons.current[next]?.focus();};const active=items[selected]??items[0];return <section className="product-gallery" aria-label={`${product.name} image gallery`}><div className="gallery-main" aria-live="polite"><ProductVisual product={product} view={active.view} image={active.image} className="detail-visual"/></div><div className="gallery-thumbnails" role="group" aria-label="Choose product image">{items.map((item,index)=><button key={item.id} ref={(node)=>{buttons.current[index]=node;}} type="button" aria-label={`Show ${item.label}`} aria-pressed={selected===index} onClick={()=>setSelected(index)} onKeyDown={(event)=>onKeyDown(event,index)}><ProductVisual product={product} view={item.view} image={item.image} decorative/><span>{item.label}</span></button>)}</div></section>;}

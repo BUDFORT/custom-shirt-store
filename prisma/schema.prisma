@@ -1,0 +1,261 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../lib/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum ProductStatus {
+  DRAFT
+  ACTIVE
+  ARCHIVED
+}
+
+enum VariantStatus {
+  DRAFT
+  ACTIVE
+  DISCONTINUED
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  PROCESSING
+  FULFILLED
+  CANCELLED
+  REFUNDED
+}
+
+enum DesignStatus {
+  DRAFT
+  READY
+  LOCKED
+}
+
+enum AssetStatus {
+  PENDING
+  READY
+  REJECTED
+}
+
+enum ProductImageRole {
+  CARD
+  GALLERY
+  FRONT
+  BACK
+  DETAIL
+}
+
+model Category {
+  id        String    @id @default(cuid())
+  name      String
+  slug      String    @unique
+  products  Product[]
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([name])
+}
+
+model Product {
+  id                    String           @id @default(cuid())
+  categoryId            String
+  category              Category         @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  slug                  String           @unique
+  name                  String
+  description           String
+  fit                   String
+  details               String[]
+  art                   String
+  accent                String
+  status                ProductStatus    @default(DRAFT)
+  customizationEligible Boolean          @default(false)
+  variants              ProductVariant[]
+  images                ProductImage[]
+  designs               Design[]
+  orderItems            OrderItem[]
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
+
+  @@index([categoryId, status])
+  @@index([status, createdAt])
+}
+
+model ProductVariant {
+  id         String         @id @default(cuid())
+  productId  String
+  product    Product        @relation(fields: [productId], references: [id], onDelete: Cascade)
+  sku        String         @unique
+  size       String
+  color      String
+  colorHex   String
+  priceCents Int
+  status     VariantStatus  @default(DRAFT)
+  inventory  Inventory?
+  images     ProductImage[]
+  designs    Design[]
+  orderItems OrderItem[]
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+
+  @@unique([productId, color, size])
+  @@index([productId, status])
+  @@index([color, size])
+}
+
+model ProductImage {
+  id               String           @id @default(cuid())
+  productId        String
+  product          Product          @relation(fields: [productId], references: [id], onDelete: Cascade)
+  productVariantId String?
+  productVariant   ProductVariant?  @relation(fields: [productVariantId], references: [id], onDelete: SetNull)
+  role             ProductImageRole
+  url              String
+  altText          String
+  position         Int              @default(0)
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  @@index([productId, role, position])
+  @@index([productVariantId, position])
+}
+
+model Inventory {
+  id                String         @id @default(cuid())
+  productVariantId  String         @unique
+  productVariant    ProductVariant @relation(fields: [productVariantId], references: [id], onDelete: Cascade)
+  quantity          Int            @default(0)
+  lowStockThreshold Int            @default(3)
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  @@index([quantity])
+}
+
+model Customer {
+  id        String          @id @default(cuid())
+  email     String          @unique
+  firstName String?
+  lastName  String?
+  addresses Address[]
+  orders    Order[]
+  designs   Design[]
+  assets    UploadedAsset[]
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+
+  @@index([createdAt])
+}
+
+model Address {
+  id          String    @id @default(cuid())
+  customerId  String?
+  customer    Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  recipient   String
+  line1       String
+  line2       String?
+  city        String
+  region      String
+  postalCode  String
+  countryCode String
+  shippingFor Order[]   @relation("ShippingAddress")
+  billingFor  Order[]   @relation("BillingAddress")
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([customerId])
+  @@index([postalCode, countryCode])
+}
+
+model Order {
+  id                String      @id @default(cuid())
+  orderNumber       String      @unique
+  customerId        String?
+  customer          Customer?   @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  email             String
+  status            OrderStatus @default(PENDING)
+  currency          String      @default("USD")
+  subtotalCents     Int
+  discountCents     Int         @default(0)
+  shippingCents     Int         @default(0)
+  taxCents          Int         @default(0)
+  totalCents        Int
+  shippingAddressId String
+  shippingAddress   Address     @relation("ShippingAddress", fields: [shippingAddressId], references: [id], onDelete: Restrict)
+  billingAddressId  String?
+  billingAddress    Address?    @relation("BillingAddress", fields: [billingAddressId], references: [id], onDelete: Restrict)
+  items             OrderItem[]
+  placedAt          DateTime?
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+
+  @@index([customerId, createdAt])
+  @@index([email, createdAt])
+  @@index([status, createdAt])
+}
+
+model OrderItem {
+  id                         String         @id @default(cuid())
+  orderId                    String
+  order                      Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId                  String
+  product                    Product        @relation(fields: [productId], references: [id], onDelete: Restrict)
+  productVariantId           String
+  productVariant             ProductVariant @relation(fields: [productVariantId], references: [id], onDelete: Restrict)
+  designId                   String?
+  design                     Design?        @relation(fields: [designId], references: [id], onDelete: Restrict)
+  skuSnapshot                String
+  productNameSnapshot        String
+  variantDescriptionSnapshot String
+  unitPriceCents             Int
+  quantity                   Int
+  lineTotalCents             Int
+  createdAt                  DateTime       @default(now())
+  updatedAt                  DateTime       @updatedAt
+
+  @@index([orderId])
+  @@index([productVariantId])
+  @@index([designId])
+}
+
+model Design {
+  id               String          @id @default(cuid())
+  customerId       String?
+  customer         Customer?       @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  productId        String
+  product          Product         @relation(fields: [productId], references: [id], onDelete: Restrict)
+  productVariantId String
+  productVariant   ProductVariant  @relation(fields: [productVariantId], references: [id], onDelete: Restrict)
+  status           DesignStatus    @default(DRAFT)
+  configuration    Json
+  previewImageKey  String?
+  version          Int             @default(1)
+  assets           UploadedAsset[]
+  orderItems       OrderItem[]
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  @@index([customerId, updatedAt])
+  @@index([productVariantId, status])
+}
+
+model UploadedAsset {
+  id          String      @id @default(cuid())
+  customerId  String?
+  customer    Customer?   @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  designId    String?
+  design      Design?     @relation(fields: [designId], references: [id], onDelete: SetNull)
+  storageKey  String      @unique
+  fileName    String
+  contentType String
+  byteSize    Int
+  status      AssetStatus @default(PENDING)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  @@index([customerId, createdAt])
+  @@index([designId])
+  @@index([status, createdAt])
+}

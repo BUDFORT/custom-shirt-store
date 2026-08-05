@@ -1,29 +1,17 @@
 "use client";
 import { useId, useState } from "react";
 import Link from "next/link";
-import type { Product } from "@/lib/products";
+import type { CatalogProductDetail, CatalogVariant } from "@/lib/catalog/types";
+import { formatCatalogPrice } from "@/lib/catalog/types";
+import { resolveVariant, stockMessage } from "@/lib/catalog/stock";
 import { MAX_ITEM_QUANTITY } from "@/lib/cart";
 import { useCart } from "./CartProvider";
 
-export function ProductOptions({ product }: { product: Product }) {
-  const [color, setColor] = useState(product.colors[0]?.name ?? "");
-  const [size, setSize] = useState(product.sizes[2] ?? product.sizes[0] ?? "");
-  const [quantity, setQuantity] = useState(1);
-  const [message, setMessage] = useState("");
-  const { addItem } = useCart();
-  const statusId = useId();
-  const submit = () => {
-    if (!color || !product.colors.some((item) => item.name === color)) return setMessage("Choose an available color.");
-    if (!size || !product.sizes.includes(size)) return setMessage("Choose an available size.");
-    if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_ITEM_QUANTITY) return setMessage(`Quantity must be between 1 and ${MAX_ITEM_QUANTITY}.`);
-    setMessage(addItem(product, color, size, quantity) ? `${quantity} ${product.name}, ${color}, size ${size}, added to cart.` : "This selection could not be added. Please review your options.");
-  };
-  return <div className="options">
-    <fieldset><legend>Color <span>{color}</span></legend><div className="swatches">{product.colors.map((item) => <button key={item.name} type="button" aria-label={`${item.name}${color === item.name ? ", selected" : ""}`} aria-pressed={color === item.name} onClick={() => { setColor(item.name); setMessage(""); }} style={{ background: item.hex }} />)}</div></fieldset>
-    <fieldset><legend>Size <span className="fit-note">Relaxed fit</span></legend><div className="sizes">{product.sizes.map((item) => <button key={item} type="button" aria-pressed={size === item} className={size === item ? "selected" : ""} onClick={() => { setSize(item); setMessage(""); }}>{item}</button>)}</div></fieldset>
-    <div className="purchase-row"><div className="quantity" role="group" aria-label="Quantity"><button type="button" disabled={quantity === 1} onClick={() => setQuantity((current) => Math.max(1, current - 1))} aria-label="Decrease quantity">−</button><output aria-live="off" aria-label={`Quantity ${quantity}`}>{quantity}</output><button type="button" disabled={quantity === MAX_ITEM_QUANTITY} onClick={() => setQuantity((current) => Math.min(MAX_ITEM_QUANTITY, current + 1))} aria-label="Increase quantity">+</button></div><button className="button button-dark add-button" type="button" onClick={submit} aria-describedby={statusId}>Add to cart</button></div>
-    <Link className="button customize-button" href={`/customize/${product.slug}?color=${encodeURIComponent(color)}&size=${encodeURIComponent(size)}`}>Preview customizer <span aria-hidden="true">→</span></Link>
-    <p className="customizer-disclaimer">Preview only: artwork upload, live editing, and purchasing customized designs are not available yet.</p>
-    <p id={statusId} className="option-status" role="status" aria-live="polite">{message}</p>
-  </div>;
+function initialSelection(product:CatalogProductDetail){const color=product.colors.find((item)=>item.available)?.name??product.colors[0]?.name??"";const available=product.variants.filter((variant)=>variant.color===color&&variant.purchasable);const preferred=available.find((variant)=>variant.size==="M")??available[0];return{color,size:preferred?.size??""};}
+export function ProductOptions({product}:{product:CatalogProductDetail}){const initial=initialSelection(product);const[color,setColor]=useState(initial.color);const[size,setSize]=useState(initial.size);const[quantity,setQuantity]=useState(1);const[message,setMessage]=useState("");const{addItem}=useCart();const statusId=useId();const variant=resolveVariant(product.variants,color,size);const availableSizes=(nextColor:string)=>product.variants.filter((item)=>item.color===nextColor&&item.purchasable);
+  const chooseColor=(nextColor:string)=>{const variants=availableSizes(nextColor);const nextSize=variants.some((item)=>item.size===size)?size:(variants.find((item)=>item.size==="M")??variants[0])?.size??"";setColor(nextColor);setSize(nextSize);setMessage("");};
+  const cartProduct={slug:product.slug,name:product.name,price:(variant?.priceCents??product.priceCents)/100,category:product.category.name,description:product.description,fit:product.fit,details:product.details,colors:product.colors.map(({name,hex})=>({name,hex})),sizes:product.sizes.map(({name})=>name),art:product.art,accent:product.accent};
+  const submit=()=>{if(!variant?.purchasable)return setMessage("Choose an available color and size.");setMessage(addItem(cartProduct,color,size,quantity)?`${quantity} ${product.name}, ${color}, size ${size}, added to cart.`:"This selection could not be added. Please review your options.");};
+  return <div className="options"><fieldset><legend>Color <span>{color||"Unavailable"}</span></legend><div className="swatches">{product.colors.map((item)=><button key={item.name} type="button" disabled={!item.available} aria-label={`${item.name}${!item.available?", out of stock":color===item.name?", selected":""}`} aria-pressed={color===item.name} onClick={()=>chooseColor(item.name)} style={{background:item.hex}}/>)}</div></fieldset><fieldset><legend>Size <span className="fit-note">Relaxed fit</span></legend><div className="sizes">{product.sizes.map((item)=>{const option=resolveVariant(product.variants,color,item.name);const disabled=!option?.purchasable;return <button key={item.name} type="button" disabled={disabled} aria-label={`${item.name}${disabled?", out of stock":size===item.name?", selected":""}`} aria-pressed={size===item.name} className={size===item.name?"selected":""} onClick={()=>{setSize(item.name);setMessage("");}}>{item.name}<span className="size-stock">{disabled?"Out":option?.stockStatus==="LOW_STOCK"?`${option.inventoryQuantity} left`:""}</span></button>;})}</div></fieldset><VariantStatus variant={variant}/><div className="purchase-row"><div className="quantity" role="group" aria-label="Quantity"><button type="button" disabled={quantity===1} onClick={()=>setQuantity((current)=>Math.max(1,current-1))} aria-label="Decrease quantity">−</button><output aria-live="off" aria-label={`Quantity ${quantity}`}>{quantity}</output><button type="button" disabled={quantity===MAX_ITEM_QUANTITY} onClick={()=>setQuantity((current)=>Math.min(MAX_ITEM_QUANTITY,current+1))} aria-label="Increase quantity">+</button></div><button className="button button-dark add-button" type="button" disabled={!variant?.purchasable} onClick={submit} aria-describedby={statusId}>Add to cart</button></div><Link className="button customize-button" href={`/customize/${product.slug}?color=${encodeURIComponent(color)}&size=${encodeURIComponent(size)}`}>Preview customizer <span aria-hidden="true">→</span></Link><p className="customizer-disclaimer">Preview only: artwork upload, live editing, and purchasing customized designs are not available yet.</p><p id={statusId} className="option-status" role="status" aria-live="polite">{message}</p></div>;
 }
+function VariantStatus({variant}:{variant:CatalogVariant|undefined}){return <div className={`variant-status ${variant?`stock-${variant.stockStatus.toLowerCase()}`:""}`} aria-live="polite"><span>{variant?stockMessage(variant):"Select an available color and size"}</span>{variant&&<span>SKU {variant.sku}</span>}{variant&&<strong>{formatCatalogPrice(variant.priceCents)}</strong>}</div>;}
