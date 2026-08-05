@@ -1,69 +1,21 @@
-import { getProduct, type Product } from "./products.ts";
+import type { RevalidateItemRequest, ValidatedCartItemDto } from "./cart-validation/types.ts";
 
-export const CART_STORAGE_KEY = "thread-form-cart";
-export const CART_STORAGE_VERSION = 1;
-export const MAX_ITEM_QUANTITY = 99;
+export const CART_STORAGE_KEY="thread-form-cart";
+export const CART_STORAGE_VERSION=2;
+export const MAX_ITEM_QUANTITY=99;
 
-export type CartItem = {
-  id: string;
-  product: Product;
-  color: string;
-  size: string;
-  quantity: number;
-};
-
-type StoredItem = { productSlug: string; color: string; size: string; quantity: number };
-type StoredCart = { version: number; items: StoredItem[] };
-
-export function variantId(productSlug: string, color: string, size: string) {
-  return JSON.stringify([productSlug, color, size]);
-}
-
-export function isValidQuantity(quantity: unknown): quantity is number {
-  return Number.isInteger(quantity) && Number(quantity) >= 1 && Number(quantity) <= MAX_ITEM_QUANTITY;
-}
-
-export function createCartItem(product: Product, color: string, size: string, quantity: number): CartItem | null {
-  const catalogProduct = getProduct(product.slug);
-  if (!catalogProduct || !catalogProduct.colors.some((item) => item.name === color) || !catalogProduct.sizes.includes(size) || !isValidQuantity(quantity)) return null;
-  return { id: variantId(catalogProduct.slug, color, size), product: catalogProduct, color, size, quantity };
-}
-
-export function addCartItem(items: CartItem[], product: Product, color: string, size: string, quantity: number): CartItem[] | null {
-  const incoming = createCartItem(product, color, size, quantity);
-  if (!incoming) return null;
-  const existing = items.find((item) => item.id === incoming.id);
-  if (!existing) return [...items, incoming];
-  return items.map((item) => item.id === incoming.id ? { ...item, quantity: Math.min(MAX_ITEM_QUANTITY, item.quantity + quantity) } : item);
-}
-
-export function updateCartItemQuantity(items: CartItem[], id: string, quantity: number): CartItem[] | null {
-  if (!isValidQuantity(quantity) || !items.some((item) => item.id === id)) return null;
-  return items.map((item) => item.id === id ? { ...item, quantity } : item);
-}
-
-export function cartTotal(items: CartItem[]) {
-  return items.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
-}
-
-export function serializeCart(items: CartItem[]): string {
-  const payload: StoredCart = { version: CART_STORAGE_VERSION, items: items.map(({ product, color, size, quantity }) => ({ productSlug: product.slug, color, size, quantity })) };
-  return JSON.stringify(payload);
-}
-
-export function parseCart(raw: string | null): CartItem[] {
-  if (!raw) return [];
-  try {
-    const value: unknown = JSON.parse(raw);
-    if (!value || typeof value !== "object" || !("version" in value) || !("items" in value) || value.version !== CART_STORAGE_VERSION || !Array.isArray(value.items)) return [];
-    return value.items.reduce<CartItem[]>((items, candidate: unknown) => {
-      if (!candidate || typeof candidate !== "object" || !("productSlug" in candidate) || !("color" in candidate) || !("size" in candidate) || !("quantity" in candidate)) return items;
-      const { productSlug, color, size, quantity } = candidate;
-      if (typeof productSlug !== "string" || typeof color !== "string" || typeof size !== "string" || !isValidQuantity(quantity)) return items;
-      const product = getProduct(productSlug);
-      if (!product) return items;
-      const next = addCartItem(items, product, color, size, quantity);
-      return next ?? items;
-    }, []);
-  } catch { return []; }
-}
+export type CartItem={id:string;product:{id:string;slug:string;name:string;category:string;art:string;accent:string;imageUrl:string|null;imageAlt:string|null};variantId:string;sku:string;color:string;colorHex:string;size:string;unitPriceCents:number;currency:"USD";quantity:number;validatedAt:string;stockStatus:"IN_STOCK"|"LOW_STOCK"|"OUT_OF_STOCK";maximumQuantity:number};
+export type LegacyCartItem={clientItemId:string;productSlug:string;color:string;size:string;quantity:number};
+type StoredItemV2={variantId:string;product:CartItem["product"];variant:{sku:string;color:string;colorHex:string;size:string;unitPriceCents:number;currency:"USD"};quantity:number;validatedAt:string};
+type StoredCartV2={version:2;validatedAt:string|null;items:StoredItemV2[]};
+export type ParsedCart={version:0|1|2;items:CartItem[];legacyItems:LegacyCartItem[];raw:string|null};
+const object=(value:unknown):value is Record<string,unknown>=>Boolean(value)&&typeof value==="object"&&!Array.isArray(value);
+export function isValidQuantity(value:unknown):value is number{return Number.isInteger(value)&&Number(value)>=1&&Number(value)<=MAX_ITEM_QUANTITY;}
+export function cartItemFromDto(value:ValidatedCartItemDto,validatedAt=new Date().toISOString()):CartItem{return{id:value.variantId,variantId:value.variantId,product:{id:value.productId,slug:value.productSlug,name:value.productName,category:value.categoryName,art:value.visual.art,accent:value.visual.accent,imageUrl:value.visual.imageUrl,imageAlt:value.visual.imageAlt},sku:value.sku,color:value.color,colorHex:value.colorHex,size:value.size,unitPriceCents:value.unitPriceCents,currency:value.currency,quantity:value.quantity,validatedAt,stockStatus:value.stockStatus,maximumQuantity:value.maximumQuantity};}
+export function mergeAuthoritativeItem(items:CartItem[],incoming:CartItem){return[...items.filter((item)=>item.variantId!==incoming.variantId),incoming];}
+export function updateCartItemQuantity(items:CartItem[],id:string,quantity:number){if(!isValidQuantity(quantity)||!items.some((item)=>item.id===id))return null;return items.map((item)=>item.id===id?{...item,quantity}:item);}
+export function cartTotal(items:CartItem[]){return items.reduce((sum,item)=>sum+item.unitPriceCents*item.quantity,0);}
+export function serializeCart(items:CartItem[]):string{const payload:StoredCartV2={version:2,validatedAt:items.length?items.reduce((latest,item)=>item.validatedAt>latest?item.validatedAt:latest,items[0].validatedAt):null,items:items.map((item)=>({variantId:item.variantId,product:item.product,variant:{sku:item.sku,color:item.color,colorHex:item.colorHex,size:item.size,unitPriceCents:item.unitPriceCents,currency:item.currency},quantity:item.quantity,validatedAt:item.validatedAt}))};return JSON.stringify(payload);}
+function parseV2Item(value:unknown):CartItem|null{if(!object(value)||typeof value.variantId!=="string"||!object(value.product)||!object(value.variant)||!isValidQuantity(value.quantity)||typeof value.validatedAt!=="string")return null;const p=value.product,v=value.variant;if(typeof p.id!=="string"||typeof p.slug!=="string"||typeof p.name!=="string"||typeof p.category!=="string"||typeof p.art!=="string"||typeof p.accent!=="string"||(p.imageUrl!==null&&typeof p.imageUrl!=="string")||(p.imageAlt!==null&&typeof p.imageAlt!=="string")||typeof v.sku!=="string"||typeof v.color!=="string"||typeof v.colorHex!=="string"||typeof v.size!=="string"||!Number.isInteger(v.unitPriceCents)||Number(v.unitPriceCents)<0||v.currency!=="USD")return null;return{id:value.variantId,variantId:value.variantId,product:{id:p.id,slug:p.slug,name:p.name,category:p.category,art:p.art,accent:p.accent,imageUrl:p.imageUrl,imageAlt:p.imageAlt},sku:v.sku,color:v.color,colorHex:v.colorHex,size:v.size,unitPriceCents:Number(v.unitPriceCents),currency:"USD",quantity:value.quantity,validatedAt:value.validatedAt,stockStatus:"OUT_OF_STOCK",maximumQuantity:0};}
+export function parseStoredCart(raw:string|null):ParsedCart{if(!raw)return{version:0,items:[],legacyItems:[],raw};try{const value:unknown=JSON.parse(raw);if(!object(value)||!Array.isArray(value.items))return{version:0,items:[],legacyItems:[],raw};if(value.version===2)return{version:2,items:value.items.map(parseV2Item).filter((item):item is CartItem=>Boolean(item)),legacyItems:[],raw};if(value.version===1){const legacy=value.items.flatMap((candidate,index)=>{if(!object(candidate)||typeof candidate.productSlug!=="string"||typeof candidate.color!=="string"||typeof candidate.size!=="string"||!isValidQuantity(candidate.quantity))return[];return[{clientItemId:`legacy-${index}`,productSlug:candidate.productSlug,color:candidate.color,size:candidate.size,quantity:candidate.quantity}]});return{version:1,items:[],legacyItems:legacy,raw};}return{version:0,items:[],legacyItems:[],raw};}catch{return{version:0,items:[],legacyItems:[],raw};}}
+export function toRevalidationItems(parsed:ParsedCart):RevalidateItemRequest[]{if(parsed.version===1)return parsed.legacyItems.map((item)=>({...item,storageVersion:1 as const}));return parsed.items.map((item)=>({clientItemId:item.id,storageVersion:2 as const,variantId:item.variantId,quantity:item.quantity,previousUnitPriceCents:item.unitPriceCents}));}

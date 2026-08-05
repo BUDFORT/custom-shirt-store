@@ -1,29 +1,9 @@
-import test from "node:test";
-import assert from "node:assert/strict";
-import { products } from "../lib/products.ts";
-import { addCartItem, cartTotal, parseCart, serializeCart, updateCartItemQuantity, variantId } from "../lib/cart.ts";
-
-const product = products[0];
-test("identical variants merge while different variants remain separate", () => {
-  const first = addCartItem([], product, "Ink", "M", 1)!;
-  const merged = addCartItem(first, product, "Ink", "M", 2)!;
-  const separate = addCartItem(merged, product, "Bone", "M", 1)!;
-  assert.equal(separate.length, 2); assert.equal(separate[0].quantity, 3); assert.notEqual(separate[0].id, separate[1].id);
-});
-test("invalid variants and quantities are rejected", () => {
-  assert.equal(addCartItem([], product, "Missing", "M", 1), null);
-  assert.equal(addCartItem([], product, "Ink", "Missing", 1), null);
-  assert.equal(addCartItem([], product, "Ink", "M", -1), null);
-  assert.equal(updateCartItemQuantity([], variantId(product.slug, "Ink", "M"), 0), null);
-});
-test("storage round-trips valid items and safely discards malformed data", () => {
-  const items = addCartItem([], product, "Ink", "M", 2)!;
-  assert.deepEqual(parseCart(serializeCart(items)), items);
-  assert.deepEqual(parseCart("not json"), []); assert.deepEqual(parseCart('{"version":1,"items":[{"quantity":-2}]}'), []);
-});
-test("totals track quantity changes and removals", () => {
-  const items = addCartItem([], product, "Ink", "M", 2)!;
-  assert.equal(cartTotal(items), product.price * 2);
-  const updated = updateCartItemQuantity(items, items[0].id, 3)!;
-  assert.equal(cartTotal(updated), product.price * 3); assert.equal(cartTotal([]), 0);
-});
+import test from "node:test";import assert from "node:assert/strict";
+import { CART_STORAGE_VERSION,cartItemFromDto,cartTotal,mergeAuthoritativeItem,parseStoredCart,serializeCart,toRevalidationItems,updateCartItemQuantity } from "../lib/cart.ts";
+import type { ValidatedCartItemDto } from "../lib/cart-validation/types.ts";
+const dto=(overrides:Partial<ValidatedCartItemDto>={}):ValidatedCartItemDto=>({productId:"p1",productSlug:"core",productName:"Core Tee",categoryName:"Core",variantId:"v1",sku:"CORE-INK-M",color:"Ink",colorHex:"#111",size:"M",unitPriceCents:4800,currency:"USD",quantity:1,stockStatus:"IN_STOCK",maximumQuantity:10,visual:{imageUrl:null,imageAlt:null,art:"CORE",accent:"#ddd"},...overrides});
+test("version 2 identity merges identical variant IDs and separates different variants",()=>{const first=cartItemFromDto(dto());const merged=mergeAuthoritativeItem([first],cartItemFromDto(dto({quantity:3})));const separate=mergeAuthoritativeItem(merged,cartItemFromDto(dto({variantId:"v2",sku:"CORE-BONE-M",color:"Bone"})));assert.equal(merged.length,1);assert.equal(merged[0].quantity,3);assert.equal(separate.length,2);});
+test("version 2 storage round trips authoritative snapshots",()=>{const items=[cartItemFromDto(dto())];const raw=serializeCart(items);assert.equal(JSON.parse(raw).version,CART_STORAGE_VERSION);const parsed=parseStoredCart(raw);assert.equal(parsed.version,2);assert.equal(parsed.items[0].variantId,"v1");assert.equal(parsed.items[0].unitPriceCents,4800);});
+test("legacy entries remain candidates for server validation",()=>{const raw=JSON.stringify({version:1,items:[{productSlug:"core",color:"Ink",size:"M",quantity:2},{productSlug:"core",color:"Ink",size:"M",quantity:-1}]});const parsed=parseStoredCart(raw);assert.equal(parsed.version,1);assert.equal(parsed.legacyItems.length,1);assert.equal(toRevalidationItems(parsed)[0].storageVersion,1);assert.equal(parsed.raw,raw);});
+test("malformed storage fails safely",()=>{assert.deepEqual(parseStoredCart("not json").items,[]);assert.deepEqual(parseStoredCart('{"version":2,"items":[{"quantity":-2}]}').items,[]);});
+test("totals and quantity decreases remain correct",()=>{const item=cartItemFromDto(dto({quantity:2}));assert.equal(cartTotal([item]),9600);const updated=updateCartItemQuantity([item],item.id,1)!;assert.equal(cartTotal(updated),4800);assert.equal(updateCartItemQuantity(updated,item.id,0),null);});

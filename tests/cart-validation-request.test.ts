@@ -1,0 +1,6 @@
+import test from "node:test";import assert from "node:assert/strict";import { parseRevalidate,parseValidateAdd } from "../lib/cart-validation/request.ts";import { CartValidationError } from "../lib/cart-validation/errors.ts";
+const valid={product:{id:"p1",slug:"core"},variantId:"v1",color:"Ink",size:"M",requestedQuantity:1,currentCartQuantity:0};
+test("add contract accepts exact identifiers and integer quantities",()=>assert.deepEqual(parseValidateAdd(valid),valid));
+for(const [name,value] of [["zero",0],["negative",-1],["fractional",1.5],["NaN",Number.NaN],["excessive",100]] as const)test(`add contract rejects ${name} quantity`,()=>assert.throws(()=>parseValidateAdd({...valid,requestedQuantity:value}),CartValidationError));
+test("add contract rejects a resulting quantity over the cart limit",()=>assert.throws(()=>parseValidateAdd({...valid,requestedQuantity:2,currentCartQuantity:99}),CartValidationError));
+test("batch contract caps items and rejects duplicate client IDs",()=>{const item={clientItemId:"v1",storageVersion:2,variantId:"v1",quantity:1,previousUnitPriceCents:4800};assert.throws(()=>parseRevalidate({items:[item,item]}),CartValidationError);assert.throws(()=>parseRevalidate({items:Array.from({length:51},(_,i)=>({...item,clientItemId:String(i)}))}),CartValidationError);});
