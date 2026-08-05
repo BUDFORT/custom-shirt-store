@@ -21,6 +21,7 @@ enum VariantStatus {
 
 enum OrderStatus {
   PENDING
+  PAID
   CONFIRMED
   PROCESSING
   FULFILLED
@@ -170,30 +171,49 @@ model Address {
 }
 
 model Order {
-  id                String      @id @default(cuid())
-  orderNumber       String      @unique
-  customerId        String?
-  customer          Customer?   @relation(fields: [customerId], references: [id], onDelete: SetNull)
-  email             String
-  status            OrderStatus @default(PENDING)
-  currency          String      @default("USD")
-  subtotalCents     Int
-  discountCents     Int         @default(0)
-  shippingCents     Int         @default(0)
-  taxCents          Int         @default(0)
-  totalCents        Int
-  shippingAddressId String
-  shippingAddress   Address     @relation("ShippingAddress", fields: [shippingAddressId], references: [id], onDelete: Restrict)
-  billingAddressId  String?
-  billingAddress    Address?    @relation("BillingAddress", fields: [billingAddressId], references: [id], onDelete: Restrict)
-  items             OrderItem[]
-  placedAt          DateTime?
-  createdAt         DateTime    @default(now())
-  updatedAt         DateTime    @updatedAt
+  id                      String        @id @default(cuid())
+  orderNumber             String        @unique
+  customerId              String?
+  customer                Customer?     @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  email                   String
+  customerName            String?
+  customerPhone           String?
+  status                  OrderStatus   @default(PENDING)
+  currency                String        @default("USD")
+  subtotalCents           Int
+  discountCents           Int           @default(0)
+  shippingCents           Int           @default(0)
+  taxCents                Int           @default(0)
+  totalCents              Int
+  shippingAddressId       String
+  shippingAddress         Address       @relation("ShippingAddress", fields: [shippingAddressId], references: [id], onDelete: Restrict)
+  billingAddressId        String?
+  billingAddress          Address?      @relation("BillingAddress", fields: [billingAddressId], references: [id], onDelete: Restrict)
+  items                   OrderItem[]
+  placedAt                DateTime?
+  stripeCheckoutSessionId String?       @unique
+  stripePaymentIntentId   String?       @unique
+  paymentEvent            PaymentEvent?
+  createdAt               DateTime      @default(now())
+  updatedAt               DateTime      @updatedAt
 
   @@index([customerId, createdAt])
   @@index([email, createdAt])
   @@index([status, createdAt])
+}
+
+model PaymentEvent {
+  id                      String   @id @default(cuid())
+  stripeEventId           String   @unique
+  stripeCheckoutSessionId String   @unique
+  eventType               String
+  orderId                 String   @unique
+  order                   Order    @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  processedAt             DateTime @default(now())
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+
+  @@index([eventType, processedAt])
 }
 
 model OrderItem {
