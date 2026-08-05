@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { ProductCard } from "@/components/ProductCard";
-import { getProducts } from "@/lib/product-repository";
+import { listProducts } from "@/lib/catalog";
+export const revalidate = 15;
 
 export default async function Home() {
-  const products = await getProducts();
+  const products = await listProducts();
   return (
     <>
       <section className="hero shell">
@@ -13,7 +14,7 @@ export default async function Home() {
           <p className="hero-dek">Premium blanks and original streetwear, ready to wear or make your own.</p>
           <div className="hero-actions">
             <Link className="button button-dark" href="/products">Shop the collection <span>↗</span></Link>
-            <Link className="text-link" href={`/customize/${products[0].slug}?color=${encodeURIComponent(products[0].colors[0].name)}&size=${products[0].sizes[2]}`}>Preview customization →</Link>
+            <Link className="text-link" href={products[0] ? `/products/${products[0].slug}` : "/products"}>Preview customization →</Link>
           </div>
         </div>
         <div className="hero-art" aria-label="Abstract placeholder for the heavyweight black T-shirt campaign">

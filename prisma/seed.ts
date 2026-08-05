@@ -27,6 +27,7 @@ async function main() {
     }
   }
   console.log(`Seeded ${products.length} demo products and their color/size variants.`);
+  console.log("Catalog image rows were intentionally not seeded; CSS product visuals remain the fallback.");
 }
 
 main().finally(() => prisma.$disconnect());

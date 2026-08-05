@@ -1,0 +1,8 @@
+import "server-only";
+import { products } from "@/lib/products";
+import type { CatalogRepository } from "./types.ts";
+import { mapProductCard, mapProductDetail, type ProductRecord } from "./mappers.ts";
+
+const code=(value:string)=>value.toUpperCase().replace(/[^A-Z0-9]+/g,"-").replace(/(^-|-$)/g,"").slice(0,12);
+function record(product:typeof products[number]):ProductRecord{return{id:`static-${product.slug}`,slug:product.slug,name:product.name,description:product.description,fit:product.fit,details:product.details,art:product.art,accent:product.accent,customizationEligible:true,category:{id:`static-category-${code(product.category)}`,name:product.category,slug:code(product.category).toLowerCase()},images:[],variants:product.colors.flatMap((color)=>product.sizes.map((size)=>({id:`static-${product.slug}-${color.name}-${size}`,sku:`TF-${code(product.slug).slice(0,10)}-${code(color.name)}-${code(size)}`,color:color.name,colorHex:color.hex,size,priceCents:product.price*100,inventory:{quantity:12,lowStockThreshold:3},images:[]})))};}
+export const staticCatalogRepository:CatalogRepository={listProducts:async({categorySlug}={})=>products.map(record).filter((item)=>!categorySlug||item.category.slug===categorySlug).map(mapProductCard),getProductBySlug:async(slug)=>{const item=products.find((product)=>product.slug===slug);return item?mapProductDetail(record(item)):null;},listCategories:async()=>[...new Map(products.map((product)=>[product.category,{id:`static-category-${code(product.category)}`,name:product.category,slug:code(product.category).toLowerCase(),productCount:products.filter((item)=>item.category===product.category).length}])).values()],listProductSlugs:async()=>products.map(({slug})=>slug)};

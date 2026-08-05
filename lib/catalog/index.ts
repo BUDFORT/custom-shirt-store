@@ -1,0 +1,10 @@
+import "server-only";
+import { cache } from "react";
+import { getCatalogSource } from "./config.ts";
+import { prismaCatalogRepository } from "./prisma-repository.ts";
+import { staticCatalogRepository } from "./static-repository.ts";
+const repository=getCatalogSource() === "static" ? staticCatalogRepository : prismaCatalogRepository;
+export const listProducts=cache(repository.listProducts);
+export const getProductBySlug=cache(repository.getProductBySlug);
+export const listCategories=cache(repository.listCategories);
+export const listProductSlugs=cache(repository.listProductSlugs);
