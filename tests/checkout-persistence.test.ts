@@ -1,0 +1,3 @@
+import test from "node:test";import assert from "node:assert/strict";import { readFileSync } from "node:fs";
+test("checkout repository is read-only and does not activate durable commerce models",()=>{const source=readFileSync(new URL("../lib/checkout/repository.ts",import.meta.url),"utf8");assert.match(source,/productVariant\.findMany/);assert.doesNotMatch(source,/\.(create|createMany|update|updateMany|upsert|delete|deleteMany)\s*\(/);assert.doesNotMatch(source,/prisma\.(order|orderItem|customer|address)\b/i);});
+test("checkout route does not import cart client state",()=>{const source=readFileSync(new URL("../app/api/checkout/prepare/route.ts",import.meta.url),"utf8");assert.doesNotMatch(source,/CartProvider|localStorage|lib\/cart/);});

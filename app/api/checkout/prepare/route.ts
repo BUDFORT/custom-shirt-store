@@ -1,0 +1,4 @@
+import "server-only";import { checkoutEnabled } from "@/lib/checkout/config";import { createCheckoutCartValidator } from "@/lib/checkout/cart-validator";import { prismaCheckoutRepository } from "@/lib/checkout/repository";import { createProviderRegistry } from "@/lib/checkout/pricing/provider-registry";import { createCheckoutFoundationService } from "@/lib/checkout/service";import { prepareCheckoutResponse } from "@/lib/checkout/route";
+export const dynamic="force-dynamic";
+const checkoutFoundationService=createCheckoutFoundationService({enabled:checkoutEnabled,registry:()=>createProviderRegistry(),validateCart:createCheckoutCartValidator(prismaCheckoutRepository).validate});
+export async function POST(request:Request){return prepareCheckoutResponse(request,(input)=>checkoutFoundationService.prepare(input));}

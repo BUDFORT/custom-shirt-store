@@ -1,0 +1,4 @@
+import { CheckoutError } from "./errors.ts";
+export type CheckoutPricingMode="development"|"production";
+export function checkoutEnabled(value=process.env.CHECKOUT_FOUNDATION){if(value===undefined||value==="enabled")return true;if(value==="disabled")return false;throw new CheckoutError("CONFIGURATION_ERROR","Checkout configuration is unavailable.",503);}
+export function checkoutPricingMode(value:string|undefined=process.env.CHECKOUT_PRICING_MODE,nodeEnv:string|undefined=process.env.NODE_ENV):CheckoutPricingMode{if(value!=="development"&&value!=="production")throw new CheckoutError("CONFIGURATION_ERROR","Checkout pricing configuration is unavailable.",503);if(value==="development"&&nodeEnv==="production")throw new CheckoutError("CONFIGURATION_ERROR","Development checkout pricing is not available in production.",503);return value;}

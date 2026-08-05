@@ -1,0 +1,6 @@
+import { CheckoutError } from "../errors.ts";import type { MoneyDto } from "../types.ts";
+export const usd=(amountCents:number):MoneyDto=>{assertCents(amountCents);return{amountCents,currency:"USD"};};
+export function assertCents(value:number){if(!Number.isSafeInteger(value)||value<0)throw new CheckoutError("PROVIDER_UNAVAILABLE","Pricing returned an invalid amount.",503);return value;}
+export function checkedAdd(...values:number[]){return values.reduce((sum,value)=>{assertCents(value);const next=sum+value;if(!Number.isSafeInteger(next))throw new CheckoutError("PROVIDER_UNAVAILABLE","Pricing exceeded supported limits.",503);return next;},0);}
+export function checkedMultiply(value:number,quantity:number){assertCents(value);if(!Number.isSafeInteger(quantity)||quantity<0)throw new CheckoutError("INVALID_REQUEST","Quantity is invalid.",400);const result=value*quantity;if(!Number.isSafeInteger(result))throw new CheckoutError("PROVIDER_UNAVAILABLE","Pricing exceeded supported limits.",503);return result;}
+export function assertUsd(value:MoneyDto){if(value.currency!=="USD")throw new CheckoutError("PROVIDER_UNAVAILABLE","Pricing currency is unsupported.",503);assertCents(value.amountCents);return value;}
