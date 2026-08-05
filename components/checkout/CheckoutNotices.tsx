@@ -1,0 +1,1 @@
+export function CheckoutNotices({notices}:{notices:string[]}){return <section className="checkout-notices" aria-labelledby="checkout-notices-title"><h3 id="checkout-notices-title">Preview notices</h3><ul>{notices.map((notice,index)=><li key={`${index}-${notice}`}>{notice}</li>)}</ul></section>;}
