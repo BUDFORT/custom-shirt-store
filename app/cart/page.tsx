@@ -166,6 +166,7 @@ export default function CartPage() {
                       <p>
                         {item.color} / {item.size} · SKU {item.sku}
                       </p>
+                      {item.designId && <p className="cart-design-label">Customized · Design {item.designId.slice(-8)}</p>}
                       {correction && (
                         <p
                           className="cart-row-message"

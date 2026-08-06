@@ -27,6 +27,7 @@ export type ValidatedCartItemDto = {
   stockStatus: StockStatus;
   maximumQuantity: number;
   visual: CartVisualDto;
+  designId?: string;
 };
 
 export type ValidateAddRequest = {
@@ -36,12 +37,14 @@ export type ValidateAddRequest = {
   size: string;
   requestedQuantity: number;
   currentCartQuantity: number;
+  currentVariantQuantity?: number;
+  designId?: string;
 };
 
 export type ValidateAddResponse = { item: ValidatedCartItemDto };
 
 export type RevalidateItemRequest =
-  | { clientItemId: string; storageVersion: 2; variantId: string; quantity: number; previousUnitPriceCents: number }
+  | { clientItemId: string; storageVersion: 2; variantId: string; designId?: string; quantity: number; previousUnitPriceCents: number }
   | { clientItemId: string; storageVersion: 1; productSlug: string; color: string; size: string; quantity: number };
 
 export type RevalidateCartRequest = { items: RevalidateItemRequest[] };

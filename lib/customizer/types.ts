@@ -3,6 +3,7 @@ export type ArtworkLayer = Readonly<{
   id: string;
   type: "artwork";
   assetId: string;
+  serverAssetId?: string;
   name: string;
   mimeType: string;
   aspectRatio: number;

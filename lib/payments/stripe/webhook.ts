@@ -66,6 +66,7 @@ export function createStripeWebhookGateway(config: () => WebhookConfig) {
         return {
           productId: required(product.metadata.productId, "Verified Stripe product identity is unavailable."),
           variantId: required(product.metadata.variantId, "Verified Stripe variant identity is unavailable."),
+          ...(product.metadata.designId ? { designId: product.metadata.designId } : {}),
           sku: required(product.metadata.sku, "Verified Stripe SKU is unavailable."),
           productName: product.name,
           variantDescription: product.description ?? line.description ?? "Variant",
