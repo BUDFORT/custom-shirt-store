@@ -9,6 +9,7 @@
     "lint": "eslint",
     "test": "node --conditions=react-server --experimental-strip-types --test tests/*.test.ts",
     "test:integration": "node --conditions=react-server --experimental-strip-types --test tests/cart-validation.integration.test.ts",
+    "test:admin:integration": "node --conditions=react-server --experimental-strip-types --test tests/admin-orders.integration.test.ts",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "prisma:seed": "prisma db seed",

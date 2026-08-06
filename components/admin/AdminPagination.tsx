@@ -1,0 +1,2 @@
+import Link from "next/link";
+export function AdminPagination({nextCursor,params}:{nextCursor:string|null;params:URLSearchParams}){if(!nextCursor)return null;const next=new URLSearchParams(params);next.set("after",nextCursor);return <nav className="admin-pagination" aria-label="Order pagination"><Link className="button" href={`/admin/orders?${next.toString()}`}>Next page <span aria-hidden="true">→</span></Link></nav>}
