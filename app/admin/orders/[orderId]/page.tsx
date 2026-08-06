@@ -1,0 +1,42 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { AdminLogoutButton } from "@/components/admin/AdminLogoutButton";
+import { FulfillmentTransitionForm } from "@/components/admin/FulfillmentTransitionForm";
+import { requireAdmin } from "@/lib/admin/auth/authorize";
+import { adminOrdersRepository } from "@/lib/admin/orders/repository";
+import { fulfillmentLabel, nextFulfillmentStatus } from "@/lib/admin/orders/status";
+
+export const metadata: Metadata = { title: "Order details" };
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
+const money = (cents: number, currency: string) => new Intl.NumberFormat("en-US", { style: "currency", currency }).format(cents / 100);
+const date = (value: string | null) => value ? new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value)) : "Not available";
+
+function Address({ value }: { value: { recipient: string; line1: string; line2: string | null; city: string; region: string; postalCode: string; countryCode: string } }) {
+  return <address><span>{value.recipient}</span><span>{value.line1}</span>{value.line2 && <span>{value.line2}</span>}<span>{value.city}, {value.region} {value.postalCode}</span><span>{value.countryCode}</span></address>;
+}
+
+export default async function AdminOrderDetailPage({ params }: { params: Promise<{ orderId: string }> }) {
+  const principal = await requireAdmin();
+  const { orderId } = await params;
+  if (!/^[A-Za-z0-9_-]{8,64}$/.test(orderId)) notFound();
+  let order;
+  try {
+    order = await adminOrdersRepository.detail(orderId);
+  } catch {
+    return <div className="shell page-wrap"><p className="admin-alert" role="alert">Order details are temporarily unavailable.</p><Link className="text-link" href="/admin/orders">Return to orders</Link></div>;
+  }
+  if (!order) notFound();
+  const next = nextFulfillmentStatus(order.fulfillmentStatus);
+  return <div className="shell page-wrap admin-order-detail">
+    <header className="admin-page-header"><div><Link className="text-link" href="/admin/orders">← All orders</Link><p className="eyebrow">Verified order</p><h1>{order.orderNumber}</h1><p>Created {date(order.createdAt)}</p></div><AdminLogoutButton csrfToken={principal.csrfToken}/></header>
+    <section className="admin-summary-grid" aria-label="Order summary"><div><span>Payment</span><strong>{order.paymentStatus}</strong></div><div><span>Fulfillment</span><strong>{fulfillmentLabel(order.fulfillmentStatus)}</strong></div><div><span>Total</span><strong>{money(order.totals.totalCents, order.currency)}</strong></div><div><span>Items</span><strong>{order.items.reduce((sum, item) => sum + item.quantity, 0)}</strong></div></section>
+    <section className="admin-detail-section"><h2>Fulfillment action</h2><FulfillmentTransitionForm orderNumber={order.orderNumber} current={order.fulfillmentStatus} next={next} version={order.version} csrfToken={principal.csrfToken}/></section>
+    <section className="admin-detail-section"><h2>Ordered items</h2><div className="admin-table-wrap"><table className="admin-orders-table"><thead><tr><th>Item</th><th>SKU</th><th>Variant</th><th>Qty</th><th>Unit price</th><th>Line total</th></tr></thead><tbody>{order.items.map((item) => <tr key={item.id}><td data-label="Item">{item.productName}</td><td data-label="SKU">{item.sku}</td><td data-label="Variant">{item.variantDescription}</td><td data-label="Quantity">{item.quantity}</td><td data-label="Unit price">{money(item.unitPriceCents, order.currency)}</td><td data-label="Line total">{money(item.lineTotalCents, order.currency)}</td></tr>)}</tbody></table></div></section>
+    <div className="admin-detail-columns"><section className="admin-detail-section"><h2>Customer</h2><p>{order.customer.name ?? "Name unavailable"}<br/><a href={`mailto:${order.customer.email}`}>{order.customer.email}</a>{order.customer.phone && <><br/>{order.customer.phone}</>}</p></section><section className="admin-detail-section"><h2>Shipping address</h2><Address value={order.shippingAddress}/></section><section className="admin-detail-section"><h2>Billing address</h2>{order.billingAddress ? <Address value={order.billingAddress}/> : <p>Not available.</p>}</section></div>
+    <section className="admin-detail-section"><h2>Pricing totals</h2><dl className="admin-totals"><div><dt>Subtotal</dt><dd>{money(order.totals.subtotalCents, order.currency)}</dd></div><div><dt>Discount</dt><dd>−{money(order.totals.discountCents, order.currency)}</dd></div><div><dt>Shipping</dt><dd>{money(order.totals.shippingCents, order.currency)}</dd></div><div><dt>Tax</dt><dd>{money(order.totals.taxCents, order.currency)}</dd></div><div><dt>Total</dt><dd>{money(order.totals.totalCents, order.currency)}</dd></div></dl></section>
+    <section className="admin-detail-section"><h2>Order timeline</h2><ol className="admin-history"><li><strong>Payment verified</strong><span>{date(order.paymentVerification?.processedAt ?? order.placedAt)} · {order.paymentVerification?.eventType ?? "Verified payment event"}</span></li>{order.fulfillmentEvents.map((event, index) => <li key={`${event.orderVersion}-${index}`}><strong>{fulfillmentLabel(event.fromStatus)} → {fulfillmentLabel(event.toStatus)}</strong><span>{date(event.createdAt)} · Operator {event.actor} · Version {event.orderVersion}</span></li>)}</ol></section>
+  </div>;
+}
