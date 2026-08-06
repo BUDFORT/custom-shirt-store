@@ -1,0 +1,4 @@
+import test from "node:test";import assert from "node:assert/strict";import { MAX_ARTWORK_BYTES,validateArtworkFile } from "../lib/customizer/validation.ts";
+test("accepts supported raster and SVG artwork through 10 MB",()=>{for(const file of [{name:"art.png",type:"image/png"},{name:"art.jpg",type:"image/jpeg"},{name:"art.jpeg",type:"image/jpeg"},{name:"art.svg",type:"image/svg+xml"}])assert.deepEqual(validateArtworkFile({...file,size:MAX_ARTWORK_BYTES}),{ok:true})});
+test("rejects empty, oversized, mismatched, and unsupported files",()=>{assert.equal(validateArtworkFile({name:"art.png",type:"image/png",size:0}).ok,false);assert.equal(validateArtworkFile({name:"art.png",type:"image/png",size:MAX_ARTWORK_BYTES+1}).ok,false);assert.equal(validateArtworkFile({name:"art.png",type:"image/svg+xml",size:100}).ok,false);assert.equal(validateArtworkFile({name:"art.gif",type:"image/gif",size:100}).ok,false)});
+
