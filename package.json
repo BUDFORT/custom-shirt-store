@@ -19,6 +19,7 @@
     "@prisma/adapter-pg": "^7.9.1",
     "@prisma/client": "^7.9.1",
     "dotenv": "^17.4.2",
+    "fabric": "^7.4.0",
     "next": "16.2.12",
     "pg": "^8.22.0",
     "react": "19.2.4",
@@ -27,6 +28,7 @@
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
+    "@types/fabric": "^5.3.11",
     "@types/node": "^20",
     "@types/pg": "^8.20.3",
     "@types/react": "^19",
