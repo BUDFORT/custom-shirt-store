@@ -100,6 +100,8 @@ export function createStripeWebhookGateway(config: () => WebhookConfig) {
         taxCents: 0,
         totalCents: session.amount_total,
         paidAt: new Date(event.created * 1000),
+        providerCreatedAt: new Date(event.created * 1000),
+        intentMetadata:{...(session.metadata?.checkoutIntentId?{checkoutIntentId:session.metadata.checkoutIntentId}:{}),...(session.metadata?.snapshotHash?{snapshotHash:session.metadata.snapshotHash}:{}),...(session.metadata?.snapshotVersion&&Number.isInteger(Number(session.metadata.snapshotVersion))?{snapshotVersion:Number(session.metadata.snapshotVersion)}:{}),...(session.metadata?.correlationId?{correlationId:session.metadata.correlationId}:{})},
       };
     },
   };

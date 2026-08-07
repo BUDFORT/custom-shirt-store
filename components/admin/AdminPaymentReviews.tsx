@@ -1,0 +1,11 @@
+import "server-only";
+import { prisma } from "@/lib/prisma";
+
+const money=(amount:number,currency:string)=>new Intl.NumberFormat("en-US",{style:"currency",currency}).format(amount/100);
+const safeDetails=(details:unknown)=>{if(!details||typeof details!=="object"||Array.isArray(details))return null;const allowed=Object.entries(details).filter(([key,value])=>["reason","designId"].includes(key)&&typeof value==="string");return allowed.length?allowed.map(([key,value])=>`${key}: ${value}`).join(", "):null;};
+export async function AdminPaymentReviews(){
+  let records;
+  try{records=await prisma.paymentRecord.findMany({where:{status:{in:["REVIEW_REQUIRED","REFUND_REQUIRED"]}},select:{id:true,status:true,customerEmail:true,customerName:true,amountPaidCents:true,currency:true,paidAt:true,reviewReason:true,reviewDetails:true,checkoutIntent:{select:{id:true}},order:{select:{orderNumber:true}}},orderBy:{paidAt:"desc"},take:25});}
+  catch{return <section aria-labelledby="payment-reviews-heading"><h2 id="payment-reviews-heading">Payments needing review</h2><p role="alert">Payment reviews are temporarily unavailable.</p></section>;}
+  return <section aria-labelledby="payment-reviews-heading"><h2 id="payment-reviews-heading">Payments needing review</h2>{records.length===0?<p>No payments currently require review.</p>:<div className="admin-table-wrap"><table><thead><tr><th scope="col">Payment</th><th scope="col">Customer</th><th scope="col">Amount</th><th scope="col">Paid</th><th scope="col">Status</th><th scope="col">Reason</th><th scope="col">Order</th></tr></thead><tbody>{records.map((record)=><tr key={record.id}><td><code>{record.id}</code><br/><small>Intent {record.checkoutIntent.id}</small></td><td>{record.customerName??"Customer"}<br/><small>{record.customerEmail}</small></td><td>{money(record.amountPaidCents,record.currency)}</td><td>{record.paidAt.toLocaleString("en-US")}</td><td>{record.status.replaceAll("_"," ")}</td><td>{record.reviewReason?.replaceAll("_"," ")??"Manual review"}{safeDetails(record.reviewDetails)&&<><br/><small>{safeDetails(record.reviewDetails)}</small></>}</td><td>{record.order?.orderNumber??"Not created"}</td></tr>)}</tbody></table></div>}</section>;
+}

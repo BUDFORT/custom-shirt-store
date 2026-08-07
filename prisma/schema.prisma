@@ -62,6 +62,47 @@ enum ProductImageRole {
   DETAIL
 }
 
+enum CheckoutIntentStatus {
+  CREATED
+  SESSION_CREATED
+  PAYMENT_RECEIVED
+  EXPIRED
+  CANCELLED
+  SESSION_CREATION_FAILED
+}
+
+enum CheckoutIntentSource {
+  STOREFRONT
+  RECOVERED_STRIPE
+}
+
+enum PaymentRecordStatus {
+  RECEIVED
+  ORDER_CREATED
+  REVIEW_REQUIRED
+  REFUND_REQUIRED
+  REFUNDED
+}
+
+enum PaymentReviewReason {
+  INTENT_NOT_FOUND
+  SNAPSHOT_MISMATCH
+  AMOUNT_MISMATCH
+  INVENTORY_INSUFFICIENT
+  VARIANT_MISSING
+  DESIGN_UNAVAILABLE
+  ARTWORK_UNAVAILABLE
+  ORDER_WRITE_FAILED
+  MANUAL_REVIEW
+}
+
+enum PaymentEventOutcome {
+  RECEIVED
+  PROCESSED
+  IGNORED
+  FAILED
+}
+
 model Category {
   id        String    @id @default(cuid())
   name      String
@@ -210,6 +251,8 @@ model Order {
   stripeCheckoutSessionId String?                 @unique
   stripePaymentIntentId   String?                 @unique
   paymentEvent            PaymentEvent?
+  paymentRecordId         String?                 @unique
+  paymentRecord           PaymentRecord?          @relation(fields: [paymentRecordId], references: [id], onDelete: Restrict)
   fulfillmentEvents       OrderFulfillmentEvent[]
   createdAt               DateTime                @default(now())
   updatedAt               DateTime                @updatedAt
@@ -249,17 +292,83 @@ model OrderFulfillmentEvent {
 }
 
 model PaymentEvent {
-  id                      String   @id @default(cuid())
-  stripeEventId           String   @unique
-  stripeCheckoutSessionId String   @unique
+  id                      String              @id @default(cuid())
+  stripeEventId           String              @unique
+  stripeCheckoutSessionId String
   eventType               String
-  orderId                 String   @unique
-  order                   Order    @relation(fields: [orderId], references: [id], onDelete: Restrict)
-  processedAt             DateTime @default(now())
-  createdAt               DateTime @default(now())
-  updatedAt               DateTime @updatedAt
+  orderId                 String?             @unique
+  order                   Order?              @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  checkoutIntentId        String?
+  checkoutIntent          CheckoutIntent?     @relation(fields: [checkoutIntentId], references: [id], onDelete: Restrict)
+  paymentRecordId         String?
+  paymentRecord           PaymentRecord?      @relation(fields: [paymentRecordId], references: [id], onDelete: Restrict)
+  outcome                 PaymentEventOutcome @default(RECEIVED)
+  providerCreatedAt       DateTime?
+  receivedAt              DateTime            @default(now())
+  processedAt             DateTime?
+  createdAt               DateTime            @default(now())
+  updatedAt               DateTime            @updatedAt
 
   @@index([eventType, processedAt])
+  @@index([stripeCheckoutSessionId, receivedAt])
+  @@index([checkoutIntentId, receivedAt])
+  @@index([paymentRecordId, receivedAt])
+}
+
+model CheckoutIntent {
+  id                      String               @id @default(cuid())
+  status                  CheckoutIntentStatus @default(CREATED)
+  source                  CheckoutIntentSource @default(STOREFRONT)
+  snapshotVersion         Int
+  snapshot                Json
+  snapshotHash            String
+  customerEmail           String
+  currency                String
+  subtotalCents           Int
+  discountCents           Int                  @default(0)
+  shippingCents           Int                  @default(0)
+  taxCents                Int                  @default(0)
+  totalCents              Int
+  correlationId           String               @unique
+  idempotencyKeyHash      String               @unique
+  stripeCheckoutSessionId String?              @unique
+  expiresAt               DateTime
+  paymentRecord           PaymentRecord?
+  events                  PaymentEvent[]
+  createdAt               DateTime             @default(now())
+  updatedAt               DateTime             @updatedAt
+
+  @@index([status, expiresAt])
+  @@index([customerEmail, createdAt])
+  @@index([createdAt])
+}
+
+model PaymentRecord {
+  id                    String               @id @default(cuid())
+  checkoutIntentId      String               @unique
+  checkoutIntent        CheckoutIntent       @relation(fields: [checkoutIntentId], references: [id], onDelete: Restrict)
+  status                PaymentRecordStatus  @default(RECEIVED)
+  stripePaymentIntentId String               @unique
+  currency              String
+  amountPaidCents       Int
+  customerEmail         String
+  customerName          String?
+  paidAt                DateTime
+  verifiedAt            DateTime
+  reviewReason          PaymentReviewReason?
+  reviewDetails         Json?
+  resolutionNote        String?
+  resolvedBy            String?
+  resolvedAt            DateTime?
+  version               Int                  @default(1)
+  order                 Order?
+  events                PaymentEvent[]
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+
+  @@index([status, createdAt])
+  @@index([reviewReason, createdAt])
+  @@index([paidAt])
 }
 
 model OrderItem {

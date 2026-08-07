@@ -1,11 +1,25 @@
-# Stripe webhook and order foundation
+# Stripe webhook and durable payment reconciliation
 
-`POST /api/payments/stripe/webhook` reads the raw request body, verifies `stripe-signature` with `STRIPE_WEBHOOK_SECRET`, and handles only `checkout.session.completed`. Unrelated signed events return success without database work. Invalid signatures return 400. The endpoint always uses `Cache-Control: no-store` and returns sanitized errors.
+`POST /api/payments/stripe/webhook` reads a bounded raw body, verifies `stripe-signature` with `STRIPE_WEBHOOK_SECRET`, and handles only `checkout.session.completed`. Unrelated signed events return success without fulfillment work. Invalid signatures return 400. Every response uses `Cache-Control: no-store` and sanitized errors.
 
-After signature verification, the service retrieves the Checkout Session directly from Stripe with expanded merchandise products and payment details. It requires test mode, `mode=payment`, `payment_status=paid`, USD, zero discounts, zero sandbox tax, internally consistent totals, Stripe-collected billing details, server-supplied shipping details, and authoritative product/variant/SKU metadata. Browser-returned session IDs and PREVIEW DTOs never determine payment state.
+New Checkout Sessions are backed by a durable `CheckoutIntent` created before Stripe is contacted. Its immutable, versioned snapshot is the authoritative paid contract. Stripe metadata contains only the opaque intent ID, snapshot hash/version, and correlation ID.
 
-The order transaction checks event/session duplicates, reloads current active variants, compares SKU and unit price, confirms inventory, decrements inventory conditionally, creates shipping and billing snapshots, creates a PAID order and items, and records the PaymentEvent. All writes occur in one Prisma transaction. Unique Stripe event, Checkout Session, and Payment Intent constraints provide concurrent-delivery idempotency. A failed transaction rolls back inventory and every order record; Stripe receives a non-2xx response so it can retry.
+After signature verification, the service retrieves the Checkout Session, Payment Intent, payment method, addresses, and line items directly from Stripe. It requires test mode, paid state, USD, zero sandbox discounts and tax, and internally consistent totals. Browser-returned session IDs and PREVIEW DTOs never determine payment state.
 
-The success page treats `session_id` only as an opaque lookup candidate. It displays an order number only when a PAID order and verified PaymentEvent exist. Otherwise it displays pending verification.
+Webhook processing uses two transactions:
 
-Current limitations include test mode only, no refunds, no fulfillment, no email receipts, no reservation before payment, no handling for asynchronous payment events, and no recovery workflow when inventory becomes unavailable after payment. Operational alerting and reconciliation are still required.
+1. The receipt transaction persists or loads the `PaymentEvent` and one `PaymentRecord` per CheckoutIntent and Stripe Payment Intent. This commits the provider-verified financial fact first.
+2. The fulfillment transaction conditionally decrements inventory and creates addresses, a paid Order, and immutable OrderItems from the stored intent snapshot.
+
+Permanent snapshot, inventory, variant, design, or artwork conflicts become `REVIEW_REQUIRED` and return HTTP 200 after the payment fact is durable. Database failures before durable receipt and unexpected retryable reconciliation failures return 5xx. Duplicate deliveries resume nonterminal reconciliation; a PaymentEvent alone does not prove fulfillment completed.
+
+Missing intent linkage creates a recovered internal trace marked `INTENT_NOT_FOUND`; it never creates an Order from Stripe metadata. Current product/variant activation, SKU, and catalog price changes do not invalidate a previously authorized snapshot. Inventory and required custom-design artwork must still be available.
+
+The success page treats `session_id` only as an opaque lookup candidate. It distinguishes confirmed orders, payments needing review, and pending processing. The authenticated orders page exposes a minimal payment-review list.
+
+## Retry and operational limitations
+
+- Stripe should retry 5xx failures. Permanent reconciliation conflicts are acknowledged after becoming visible to operations.
+- No scheduled reconciliation worker exists yet, so stale `SESSION_CREATED` and `RECEIVED` records require manual investigation.
+- No refunds, inventory reservations, live Stripe mode, email, fulfillment integration, distributed locking, or production alerting exist yet.
+- Per-process retries and PostgreSQL uniqueness/serializable transactions provide current idempotency. Production activation still requires concurrency validation, operational alerting, and refund workflows.
