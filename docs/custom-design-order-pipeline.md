@@ -15,3 +15,6 @@ IndexedDB-only drafts are uploaded and saved on the first customized add. Missin
 ## Rollback
 
 Set `CUSTOM_DESIGNS=disabled`. Blank commerce behavior remains available. Customized snapshots remain visible but cannot validate or silently downgrade. Pending asset cleanup by `expiresAt` remains an operational follow-up.
+## Paid-order production artifacts
+
+When `PRODUCTION_ARTIFACTS` is `shadow` or `required`, reconciliation creates immutable order-owned source-artifact claims from the exact paid design snapshot. Post-commit materialization copies and verifies those source bytes in private order-scoped storage. This is Stage A source preservation, not a rendered print-ready file; Stage B rendering remains future work. Blank order items continue to create no artifact claims.
