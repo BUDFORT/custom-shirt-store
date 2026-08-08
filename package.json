@@ -12,6 +12,7 @@
     "test:admin:integration": "node --conditions=react-server --experimental-strip-types --test tests/admin-orders.integration.test.ts",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
+    "prisma:verify-replay": "node scripts/verify-migration-replay.mjs",
     "prisma:seed": "prisma db seed",
     "postinstall": "prisma generate"
   },
