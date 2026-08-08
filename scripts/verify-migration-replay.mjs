@@ -78,6 +78,7 @@ const expectedTables = [
   "Order",
   "OrderItem",
   "ProductionArtifact",
+  "DesignAsset",
 ];
 const expectedIndexes = [
   "Product_slug_key",
@@ -91,6 +92,7 @@ const expectedIndexes = [
   "Order_paymentRecordId_key",
   "ProductionArtifact_storageKey_key",
   "ProductionArtifact_orderItemId_kind_logicalKey_key",
+  "DesignAsset_assetId_designId_idx",
 ];
 
 const smokeClient = new pg.Client({ connectionString: testUrl });

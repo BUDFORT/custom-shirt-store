@@ -13,6 +13,8 @@
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "prisma:verify-replay": "node scripts/verify-migration-replay.mjs",
+    "design-assets:verify": "node --conditions=react-server --experimental-strip-types scripts/verify-design-assets.mjs",
+    "design-assets:reconcile": "node --conditions=react-server --experimental-strip-types scripts/reconcile-design-assets.mjs",
     "prisma:seed": "prisma db seed",
     "postinstall": "prisma generate"
   },

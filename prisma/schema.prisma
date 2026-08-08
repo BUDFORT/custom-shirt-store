@@ -468,6 +468,7 @@ model Design {
   printSchemaVersion Int             @default(1)
   lockedAt           DateTime?
   assets             UploadedAsset[]
+  assetMemberships   DesignAsset[]
   orderItems         OrderItem[]
   createdAt          DateTime        @default(now())
   updatedAt          DateTime        @updatedAt
@@ -479,28 +480,40 @@ model Design {
 }
 
 model UploadedAsset {
-  id           String      @id @default(cuid())
-  customerId   String?
-  customer     Customer?   @relation(fields: [customerId], references: [id], onDelete: SetNull)
-  designId     String?
-  design       Design?     @relation(fields: [designId], references: [id], onDelete: SetNull)
-  storageKey   String      @unique
-  fileName     String
-  contentType  String
-  byteSize     Int
-  status       AssetStatus @default(PENDING)
-  ownerKeyHash String?
-  sha256       String?
-  pixelWidth   Int?
-  pixelHeight  Int?
-  verifiedAt   DateTime?
-  expiresAt    DateTime?
-  createdAt    DateTime    @default(now())
-  updatedAt    DateTime    @updatedAt
+  id                String        @id @default(cuid())
+  customerId        String?
+  customer          Customer?     @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  designId          String?
+  design            Design?       @relation(fields: [designId], references: [id], onDelete: SetNull)
+  designMemberships DesignAsset[]
+  storageKey        String        @unique
+  fileName          String
+  contentType       String
+  byteSize          Int
+  status            AssetStatus   @default(PENDING)
+  ownerKeyHash      String?
+  sha256            String?
+  pixelWidth        Int?
+  pixelHeight       Int?
+  verifiedAt        DateTime?
+  expiresAt         DateTime?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
 
   @@index([customerId, createdAt])
   @@index([designId])
   @@index([status, createdAt])
   @@index([ownerKeyHash, sha256])
   @@index([status, expiresAt])
+}
+
+model DesignAsset {
+  designId  String
+  assetId   String
+  design    Design        @relation(fields: [designId], references: [id], onDelete: Restrict)
+  asset     UploadedAsset @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  createdAt DateTime      @default(now())
+
+  @@id([designId, assetId])
+  @@index([assetId, designId])
 }
