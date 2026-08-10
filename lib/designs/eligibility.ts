@@ -3,6 +3,7 @@ import type { PrismaClient } from "../generated/prisma/client.ts";
 import { parseCheckoutIntentSnapshot } from "../payments/stripe/checkout-intent.ts";
 import { assetLifecycleConfig } from "./lifecycle-config.ts";
 import type { AssetEligibility } from "./lifecycle-types.ts";
+import { evaluatePaidArtifactCoverage } from "./paid-artifact-coverage.ts";
 
 const result = (assetId: string, outcome: AssetEligibility["outcome"], reason: AssetEligibility["reason"], estimatedBytes = 0): AssetEligibility => Object.freeze({ assetId, outcome, reason, estimatedBytes });
 function orderSnapshotAssets(value: unknown) {
@@ -18,6 +19,12 @@ export function createAssetEligibilityService(database: PrismaClient, config = a
   return async function evaluate(assetId: string, now: Date): Promise<AssetEligibility> {
     const asset = await database.uploadedAsset.findUnique({ where: { id: assetId }, select: { id: true, status: true, byteSize: true, expiresAt: true, verifiedAt: true, createdAt: true, designMemberships: { select: { designId: true } } } });
     if (!asset) return result(assetId, "incident", "INCIDENT_ASSET_NOT_FOUND");
+    const coverage = await evaluatePaidArtifactCoverage(database, assetId);
+    if (coverage.outcome === "INCIDENT") return result(assetId, "incident", coverage.reason as AssetEligibility["reason"], asset.byteSize);
+    if (coverage.outcome === "NOT_COVERED") return result(assetId, "blocked", coverage.reason as AssetEligibility["reason"], asset.byteSize);
+    const artifacts = await database.productionArtifact.findMany({ where: { sourceAssetId: assetId }, select: { status: true } });
+    if (artifacts.some((artifact) => artifact.status === "INTEGRITY_FAILURE")) return result(assetId, "incident", "BLOCKED_BY_INTEGRITY_FAILURE", asset.byteSize);
+    if (artifacts.some((artifact) => artifact.status !== "READY")) return result(assetId, "blocked", "BLOCKED_BY_NONREADY_PRODUCTION_ARTIFACT", asset.byteSize);
     if (asset.designMemberships.length) return result(assetId, "blocked", "BLOCKED_BY_DESIGN", asset.byteSize);
     const activeIntents = await database.checkoutIntent.findMany({
       where: { OR: [{ expiresAt: { gt: now }, status: { notIn: ["EXPIRED", "CANCELLED", "SESSION_CREATION_FAILED"] } }, { status: "PAYMENT_RECEIVED" }] },
@@ -34,9 +41,7 @@ export function createAssetEligibilityService(database: PrismaClient, config = a
       try { if (orderSnapshotAssets(item.designSnapshot).includes(assetId)) paidReference = true; }
       catch { if (mightReferenceAsset(item.designSnapshot, assetId)) return result(assetId, "incident", "INCIDENT_MALFORMED_SNAPSHOT", asset.byteSize); }
     }
-    const artifacts = await database.productionArtifact.findMany({ where: { sourceAssetId: assetId }, select: { status: true } });
-    if (artifacts.some((artifact) => artifact.status === "INTEGRITY_FAILURE")) return result(assetId, "incident", "BLOCKED_BY_INTEGRITY_FAILURE", asset.byteSize);
-    if (artifacts.some((artifact) => artifact.status !== "READY")) return result(assetId, "blocked", "BLOCKED_BY_NONREADY_PRODUCTION_ARTIFACT", asset.byteSize);
+    if (paidReference && coverage.outcome !== "COVERED") return result(assetId, "incident", "PAID_ARTIFACT_COVERAGE_MISSING" as AssetEligibility["reason"], asset.byteSize);
     if (paidReference && artifacts.length === 0) return result(assetId, "incident", "INCIDENT_MISSING_EXPECTED_RECORD", asset.byteSize);
     if (paidReference && config.legacyAdminDependency) return result(assetId, "blocked", "BLOCKED_BY_LEGACY_ADMIN_DEPENDENCY", asset.byteSize);
     if (asset.status === "PENDING") {

@@ -64,6 +64,7 @@ enum AssetCleanupState {
 
 enum AssetCleanupRunMode {
   DRY_RUN
+  ENABLED
 }
 enum AssetCleanupRunStatus {
   RUNNING
@@ -77,6 +78,11 @@ enum AssetLifecycleEventType {
   CLAIM_RECLAIMED
   ELIGIBILITY_CHANGED
   INCIDENT_ENCOUNTERED
+  DELETE_STARTED
+  DELETE_VERIFIED
+  DELETE_FAILED
+  DELETE_RECOVERED
+  OPERATOR_REVIEW_REQUIRED
 }
 
 enum ProductImageRole {
@@ -427,6 +433,7 @@ model OrderItem {
   designVersion              Int?
   designSnapshot             Json?
   productionArtifacts        ProductionArtifact[]
+  assetReferences            OrderItemAssetReference[]
   skuSnapshot                String
   productNameSnapshot        String
   variantDescriptionSnapshot String
@@ -529,6 +536,12 @@ model UploadedAsset {
   cleanupFailureCode String?
   deletedAt         DateTime?
   deletionVerifiedAt DateTime?
+  deletionStartedAt  DateTime?
+  deleteAttemptCount Int @default(0)
+  deleteFirstFailedAt DateTime?
+  deleteLastFailedAt DateTime?
+  deleteNextRetryAt DateTime?
+  deleteFailureCode String?
   cleanupEvents     AssetLifecycleEvent[]
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt
@@ -539,6 +552,7 @@ model UploadedAsset {
   @@index([ownerKeyHash, sha256])
   @@index([status, expiresAt])
   @@index([cleanupState, cleanupClaimedAt])
+  @@index([cleanupState, deleteNextRetryAt])
 }
 
 model AssetCleanupRun {
@@ -553,10 +567,29 @@ model AssetCleanupRun {
   incidents           Int                   @default(0)
   claimed             Int                   @default(0)
   released            Int                   @default(0)
+  deleted             Int                   @default(0)
+  failed              Int                   @default(0)
   estimatedBytes      Int                   @default(0)
   startedAt           DateTime              @default(now())
   completedAt         DateTime?
   events              AssetLifecycleEvent[]
+}
+
+model OrderItemAssetReference {
+  id                  String    @id @default(cuid())
+  orderItemId         String
+  orderItem           OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  sourceAssetId       String
+  sha256              String
+  sourceDesignId      String
+  sourceDesignVersion Int
+  designSnapshotHash  String
+  logicalKey          String
+  createdAt           DateTime  @default(now())
+
+  @@unique([orderItemId, sourceAssetId, sha256])
+  @@index([sourceAssetId, sha256])
+  @@index([orderItemId, logicalKey])
 }
 
 model AssetLifecycleEvent {

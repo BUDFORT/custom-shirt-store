@@ -81,6 +81,7 @@ const expectedTables = [
   "DesignAsset",
   "AssetCleanupRun",
   "AssetLifecycleEvent",
+  "OrderItemAssetReference",
 ];
 const expectedIndexes = [
   "Product_slug_key",
@@ -98,6 +99,10 @@ const expectedIndexes = [
   "UploadedAsset_cleanupState_cleanupClaimedAt_idx",
   "AssetLifecycleEvent_assetId_createdAt_idx",
   "AssetLifecycleEvent_runId_createdAt_idx",
+  "OrderItemAssetReference_sourceAssetId_sha256_idx",
+  "OrderItemAssetReference_orderItemId_logicalKey_idx",
+  "OrderItemAssetReference_orderItemId_sourceAssetId_sha256_key",
+  "UploadedAsset_cleanupState_deleteNextRetryAt_idx",
 ];
 
 const smokeClient = new pg.Client({ connectionString: testUrl });

@@ -1,0 +1,4 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { cleanupFailureClass, cleanupRetryAt } from "../lib/designs/cleanup-retry.ts";
+test("retry policy is bounded and integrity failures never become retryable",()=>{const now=new Date("2026-08-10T00:00:00Z");assert.equal(cleanupFailureClass("STORAGE_UNAVAILABLE"),"RETRYABLE");assert.equal(cleanupFailureClass("STORAGE_PARTIAL_COMPONENTS"),"INTEGRITY");assert.equal(cleanupFailureClass("ALREADY_ABSENT_AFTER_OWNED_DELETE"),"IDEMPOTENT_SUCCESS");const first=cleanupRetryAt({now,attempt:1,baseSeconds:60,maxSeconds:300,jitterRatio:.2,random:()=>0}),later=cleanupRetryAt({now,attempt:9,baseSeconds:60,maxSeconds:300,jitterRatio:.2,random:()=>1});assert.equal(first?.getTime(),now.getTime()+60_000);assert.equal(later?.getTime(),now.getTime()+360_000);});

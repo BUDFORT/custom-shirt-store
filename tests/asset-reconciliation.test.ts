@@ -14,7 +14,7 @@ const pending = { id: "asset_1234567890", status: "PENDING" as const, storageKey
 const ready = { ...pending, status: "READY" as const, storageKey: finalAssetStorageKey(pending), expiresAt: null };
 
 function storage(entries: Record<string, StoredArtwork>): DesignAssetStorage {
-  return { write: async () => {}, writeOnce: async () => "exists", move: async () => {}, remove: async () => { throw new Error("storage deletion must not run"); }, read: async (key) => { const value = entries[key]; if (!value) throw new Error("missing"); return value; }, head: async (key) => { const value = entries[key]; return value ? { contentType: value.contentType, byteSize: value.bytes.length, sha256: createHash("sha256").update(value.bytes).digest("hex") } : null; } };
+  return { write: async () => {}, writeOnce: async () => "exists", move: async () => {}, remove: async () => { throw new Error("storage deletion must not run"); }, inspectDeletionTarget: async () => ({ state: "UNAVAILABLE", code: "STORAGE_UNAVAILABLE" }), deleteVerified: async () => ({ outcome: "UNAVAILABLE", componentsExpected: ["payload", "type", "sha256"], componentsRemoved: [] }), read: async (key) => { const value = entries[key]; if (!value) throw new Error("missing"); return value; }, head: async (key) => { const value = entries[key]; return value ? { contentType: value.contentType, byteSize: value.bytes.length, sha256: createHash("sha256").update(value.bytes).digest("hex") } : null; } };
 }
 
 test("storage inspection classifies exact repair, missing READY, and mismatches", async () => {
