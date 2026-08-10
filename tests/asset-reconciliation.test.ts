@@ -53,6 +53,20 @@ test("dry-run makes no writes; repair performs only the conditional DB transitio
   assert.equal(repaired.repairsPerformed, 1); assert.equal(repair.writes(), 1);
 });
 
+test("repair retries a transient database serialization conflict without broadening the update", async () => {
+  const fixture = reconciliationDatabase();
+  let attempts = 0;
+  (fixture.db.uploadedAsset.updateMany as unknown as () => Promise<{ count: number }>) = async () => {
+    attempts++;
+    if (attempts === 1) throw Object.assign(new Error("serialization conflict"), { code: "P2034" });
+    return { count: 1 };
+  };
+  const config = assetLifecycleConfig({ ASSET_RECONCILIATION: "repair", ASSET_CLEANUP: "disabled", ASSET_LEGACY_ADMIN_DEPENDENCY: "cutover" });
+  const report = await createAssetReconciliationService(fixture.db, storage({ [finalAssetStorageKey(pending)]: { bytes, contentType: "image/png" } }), config).reconcileBatch({ batchSize: 1, now: new Date("2026-08-08") });
+  assert.equal(report.repairsPerformed, 1);
+  assert.equal(attempts, 2);
+});
+
 test("cursor batching is stable and repair remains idempotent when no row matches", async () => {
   const fixture = reconciliationDatabase();
   const config = assetLifecycleConfig({ ASSET_RECONCILIATION: "repair", ASSET_CLEANUP: "disabled", ASSET_LEGACY_ADMIN_DEPENDENCY: "cutover" });

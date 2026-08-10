@@ -17,6 +17,21 @@ async function verifiedHead(storage: DesignAssetStorage, key: string): Promise<S
   return { contentType: value.contentType, byteSize: value.bytes.length, sha256: createHash("sha256").update(value.bytes).digest("hex") };
 }
 
+function isTransientConflict(error: unknown) {
+  return typeof error === "object" && error !== null && "code" in error && error.code === "P2034";
+}
+
+async function repairPendingAsset(database: PrismaClient, asset: AssetRow, finalKey: string, now: Date) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      return await database.uploadedAsset.updateMany({ where: { id: asset.id, status: "PENDING", storageKey: asset.storageKey, sha256: asset.sha256 }, data: { status: "READY", storageKey: finalKey, verifiedAt: now, expiresAt: null } });
+    } catch (error) {
+      if (!isTransientConflict(error) || attempt === 2) throw error;
+    }
+  }
+  throw new Error("Unreachable reconciliation retry state.");
+}
+
 export async function inspectAssetStorage(storage: DesignAssetStorage, asset: AssetRow): Promise<StorageInspection> {
   const finalKey = asset.status === "READY" ? asset.storageKey : finalAssetStorageKey(asset);
   const final = await verifiedHead(storage, finalKey);
@@ -61,7 +76,7 @@ export function createAssetReconciliationService(database: PrismaClient, storage
         if (storageState.outcome === "repairable") {
           summary.repairable++;
           if (config.reconciliation === "repair") {
-            const updated = await database.uploadedAsset.updateMany({ where: { id: asset.id, status: "PENDING", storageKey: asset.storageKey, sha256: asset.sha256 }, data: { status: "READY", storageKey: storageState.finalKey, verifiedAt: options.now, expiresAt: null } });
+            const updated = await repairPendingAsset(database, asset, storageState.finalKey, options.now);
             summary.repairsPerformed += updated.count;
           }
         }
