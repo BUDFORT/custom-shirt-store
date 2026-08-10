@@ -1,0 +1,12 @@
+CREATE TYPE "AssetCleanupState" AS ENUM ('NONE', 'CLAIMED', 'DELETING', 'DELETED', 'FAILED');
+CREATE TYPE "AssetCleanupRunMode" AS ENUM ('DRY_RUN');
+CREATE TYPE "AssetCleanupRunStatus" AS ENUM ('RUNNING', 'COMPLETED', 'FAILED');
+CREATE TYPE "AssetLifecycleEventType" AS ENUM ('CANDIDATE_EVALUATED', 'CLAIM_ACQUIRED', 'CLAIM_RELEASED', 'CLAIM_RECLAIMED', 'ELIGIBILITY_CHANGED', 'INCIDENT_ENCOUNTERED');
+ALTER TABLE "UploadedAsset" ADD COLUMN "cleanupState" "AssetCleanupState" NOT NULL DEFAULT 'NONE', ADD COLUMN "cleanupClaimId" TEXT, ADD COLUMN "cleanupClaimedAt" TIMESTAMP(3), ADD COLUMN "cleanupAttempts" INTEGER NOT NULL DEFAULT 0, ADD COLUMN "cleanupFailureCode" TEXT, ADD COLUMN "deletedAt" TIMESTAMP(3), ADD COLUMN "deletionVerifiedAt" TIMESTAMP(3);
+CREATE INDEX "UploadedAsset_cleanupState_cleanupClaimedAt_idx" ON "UploadedAsset"("cleanupState", "cleanupClaimedAt");
+CREATE TABLE "AssetCleanupRun" ("id" TEXT NOT NULL, "mode" "AssetCleanupRunMode" NOT NULL, "status" "AssetCleanupRunStatus" NOT NULL DEFAULT 'RUNNING', "cursor" TEXT, "batchSize" INTEGER NOT NULL, "scanned" INTEGER NOT NULL DEFAULT 0, "eligible" INTEGER NOT NULL DEFAULT 0, "blocked" INTEGER NOT NULL DEFAULT 0, "incidents" INTEGER NOT NULL DEFAULT 0, "claimed" INTEGER NOT NULL DEFAULT 0, "released" INTEGER NOT NULL DEFAULT 0, "estimatedBytes" INTEGER NOT NULL DEFAULT 0, "startedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, "completedAt" TIMESTAMP(3), CONSTRAINT "AssetCleanupRun_pkey" PRIMARY KEY ("id"));
+CREATE TABLE "AssetLifecycleEvent" ("id" TEXT NOT NULL, "assetId" TEXT NOT NULL, "runId" TEXT, "type" "AssetLifecycleEventType" NOT NULL, "reason" TEXT, "attempt" INTEGER NOT NULL DEFAULT 0, "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, CONSTRAINT "AssetLifecycleEvent_pkey" PRIMARY KEY ("id"));
+CREATE INDEX "AssetLifecycleEvent_assetId_createdAt_idx" ON "AssetLifecycleEvent"("assetId", "createdAt");
+CREATE INDEX "AssetLifecycleEvent_runId_createdAt_idx" ON "AssetLifecycleEvent"("runId", "createdAt");
+ALTER TABLE "AssetLifecycleEvent" ADD CONSTRAINT "AssetLifecycleEvent_assetId_fkey" FOREIGN KEY ("assetId") REFERENCES "UploadedAsset"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "AssetLifecycleEvent" ADD CONSTRAINT "AssetLifecycleEvent_runId_fkey" FOREIGN KEY ("runId") REFERENCES "AssetCleanupRun"("id") ON DELETE SET NULL ON UPDATE CASCADE;

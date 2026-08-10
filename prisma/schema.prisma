@@ -54,6 +54,31 @@ enum AssetStatus {
   REJECTED
 }
 
+enum AssetCleanupState {
+  NONE
+  CLAIMED
+  DELETING
+  DELETED
+  FAILED
+}
+
+enum AssetCleanupRunMode {
+  DRY_RUN
+}
+enum AssetCleanupRunStatus {
+  RUNNING
+  COMPLETED
+  FAILED
+}
+enum AssetLifecycleEventType {
+  CANDIDATE_EVALUATED
+  CLAIM_ACQUIRED
+  CLAIM_RELEASED
+  CLAIM_RECLAIMED
+  ELIGIBILITY_CHANGED
+  INCIDENT_ENCOUNTERED
+}
+
 enum ProductImageRole {
   CARD
   GALLERY
@@ -497,6 +522,14 @@ model UploadedAsset {
   pixelHeight       Int?
   verifiedAt        DateTime?
   expiresAt         DateTime?
+  cleanupState      AssetCleanupState @default(NONE)
+  cleanupClaimId    String?
+  cleanupClaimedAt  DateTime?
+  cleanupAttempts   Int              @default(0)
+  cleanupFailureCode String?
+  deletedAt         DateTime?
+  deletionVerifiedAt DateTime?
+  cleanupEvents     AssetLifecycleEvent[]
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt
 
@@ -505,6 +538,40 @@ model UploadedAsset {
   @@index([status, createdAt])
   @@index([ownerKeyHash, sha256])
   @@index([status, expiresAt])
+  @@index([cleanupState, cleanupClaimedAt])
+}
+
+model AssetCleanupRun {
+  id                  String                @id @default(cuid())
+  mode                AssetCleanupRunMode
+  status              AssetCleanupRunStatus @default(RUNNING)
+  cursor              String?
+  batchSize           Int
+  scanned             Int                   @default(0)
+  eligible            Int                   @default(0)
+  blocked             Int                   @default(0)
+  incidents           Int                   @default(0)
+  claimed             Int                   @default(0)
+  released            Int                   @default(0)
+  estimatedBytes      Int                   @default(0)
+  startedAt           DateTime              @default(now())
+  completedAt         DateTime?
+  events              AssetLifecycleEvent[]
+}
+
+model AssetLifecycleEvent {
+  id        String                  @id @default(cuid())
+  assetId   String
+  asset     UploadedAsset           @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  runId     String?
+  run       AssetCleanupRun?        @relation(fields: [runId], references: [id], onDelete: SetNull)
+  type      AssetLifecycleEventType
+  reason    String?
+  attempt   Int                     @default(0)
+  createdAt DateTime                @default(now())
+
+  @@index([assetId, createdAt])
+  @@index([runId, createdAt])
 }
 
 model DesignAsset {
