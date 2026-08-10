@@ -12,6 +12,7 @@ function orderSnapshotAssets(value: unknown) {
     return asset.id;
   });
 }
+function mightReferenceAsset(value: unknown, assetId: string) { try { return JSON.stringify(value).includes(assetId); } catch { return true; } }
 
 export function createAssetEligibilityService(database: PrismaClient, config = assetLifecycleConfig()) {
   return async function evaluate(assetId: string, now: Date): Promise<AssetEligibility> {
@@ -25,13 +26,13 @@ export function createAssetEligibilityService(database: PrismaClient, config = a
     for (const intent of activeIntents) {
       try {
         if (parseCheckoutIntentSnapshot(intent.snapshot).items.some((line) => line.designSnapshot?.assets.some((item) => item.id === assetId))) return result(assetId, "blocked", "BLOCKED_BY_ACTIVE_CHECKOUT", asset.byteSize);
-      } catch { return result(assetId, "incident", "INCIDENT_MALFORMED_SNAPSHOT", asset.byteSize); }
+      } catch { if (mightReferenceAsset(intent.snapshot, assetId)) return result(assetId, "incident", "INCIDENT_MALFORMED_SNAPSHOT", asset.byteSize); }
     }
     const orderItems = await database.orderItem.findMany({ where: { designId: { not: null } }, select: { designSnapshot: true } });
     let paidReference = false;
     for (const item of orderItems) {
       try { if (orderSnapshotAssets(item.designSnapshot).includes(assetId)) paidReference = true; }
-      catch { return result(assetId, "incident", "INCIDENT_MALFORMED_SNAPSHOT", asset.byteSize); }
+      catch { if (mightReferenceAsset(item.designSnapshot, assetId)) return result(assetId, "incident", "INCIDENT_MALFORMED_SNAPSHOT", asset.byteSize); }
     }
     const artifacts = await database.productionArtifact.findMany({ where: { sourceAssetId: assetId }, select: { status: true } });
     if (artifacts.some((artifact) => artifact.status === "INTEGRITY_FAILURE")) return result(assetId, "incident", "BLOCKED_BY_INTEGRITY_FAILURE", asset.byteSize);

@@ -31,7 +31,7 @@ test("one or multiple DesignAsset references block eligibility", async () => {
 
 test("active CheckoutIntent references block eligibility and malformed snapshots fail closed", async () => {
   assert.equal((await createAssetEligibilityService(database({ intents: [checkoutSnapshot("asset-123")] }), config())("asset-123", now)).reason, "BLOCKED_BY_ACTIVE_CHECKOUT");
-  assert.equal((await createAssetEligibilityService(database({ intents: [{ broken: true }] }), config())("asset-123", now)).reason, "INCIDENT_MALFORMED_SNAPSHOT");
+  assert.equal((await createAssetEligibilityService(database({ intents: [{ broken: true, assetId: "asset-123" }] }), config())("asset-123", now)).reason, "INCIDENT_MALFORMED_SNAPSHOT");
 });
 
 test("paid artifact states protect source and all READY can permit eligibility", async () => {

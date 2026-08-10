@@ -18,7 +18,7 @@ Confirmed repository behavior:
 - `CheckoutIntentSnapshotV1` copies the canonical design configuration and safe asset identity, filename, content type, and SHA-256 into the paid contract (`buildCheckoutIntentSnapshot()` in `lib/payments/stripe/checkout-intent.ts`).
 - Reconciliation copies that immutable design snapshot into `OrderItem.designSnapshot`, but it only confirms that live `Design` and `UploadedAsset` rows still exist and that their hashes agree. It does not copy artwork bytes (`createPaymentReconciliationService()` in `lib/payments/stripe/reconciliation-service.ts`).
 - `AdminOrderDesigns` draws browser previews by positioning the individual source assets over a CSS canvas. Its “Download production asset” link is therefore imprecisely named: it downloads a source asset, not a rendered production file (`components/admin/AdminOrderDesigns.tsx`).
-- `GET /api/admin/design-assets/[assetId]` authenticates first, scans paid order snapshots for authorization, then resolves the current `UploadedAsset.storageKey` and streams `designAssetStorage().read(...)`. Deleting or moving that row/object breaks the paid order (`app/api/admin/design-assets/[assetId]/route.ts`).
+- The former legacy upload route has been removed. Paid orders resolve only through authenticated order-scoped `ProductionArtifact` records, so a READY artifact remains usable without a live upload row or source object.
 - `Design.assets` is a Prisma relation through nullable `UploadedAsset.designId`, but `saveDesign()` does not populate that foreign key. Actual membership is encoded in canonical design JSON. This makes the relation incomplete and unsuitable as paid-order provenance (`prisma/schema.prisma`, `lib/designs/service.ts`).
 - The only storage implementation is development-only local filesystem storage. It exposes `write`, `read`, `move`, and `remove`; `localDesignAssetStorage()` fails closed in production (`lib/designs/storage/contracts.ts`, `lib/designs/storage/local.ts`, `lib/designs/storage/index.ts`).
 - Pending upload expiry exists in data and configuration, but automated cleanup and a complete READY/design retention policy do not yet exist (`UploadedAsset.expiresAt`, `docs/custom-design-order-pipeline.md`).
@@ -470,5 +470,9 @@ Artifact claims are created in the same serializable transaction as the paid Ord
 This phase implements only order-owned source copies. `PRINT_READY`, render generation, historical backfill, and an R2/S3 adapter remain deliberately deferred. Local filesystem storage remains development-only and fails closed in production.
 
 Schema changes made: additive `ProductionArtifact` enums, model, indexes, and `OrderItem` relation only.
+
+## Current paid-admin access
+
+Paid-order PNG/JPEG previews and source downloads use the authenticated order-scoped `ProductionArtifact` route. No runtime caller uses the legacy upload route; it was removed after cutover verification. Paid cleanup eligibility no longer depends on a live `UploadedAsset` row or source object once the required order-owned artifact is READY.
 
 Recommended next action: Review and approve Phase 1—additive artifact claims, Stage A source copying, storage contract extensions, and isolated tests—before any schema or application changes.
