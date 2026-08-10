@@ -65,3 +65,23 @@ export async function dryRunDesignAssetBackfill(database: PrismaClient, options:
   if (assetLifecycleMode() !== "dry_run") throw new DesignError("DESIGNS_DISABLED", "Design-asset backfill dry run is disabled.", 503);
   return reportDesignAssetConsistency(database, options);
 }
+
+export async function guardedDesignAssetBackfill(database: PrismaClient, options: { cursor?: string; batchSize?: number } = {}) {
+  if (assetLifecycleMode() !== "repair") throw new DesignError("DESIGNS_DISABLED", "Design-asset backfill repair is disabled.", 503);
+  const report = await reportDesignAssetConsistency(database, options);
+  let membershipsCreated = 0;
+  for (const design of report.designs) {
+    if (design.outcome !== "INCONSISTENT" || design.reasons.length || !design.missing.length) continue;
+    const created = await database.$transaction(async (tx) => {
+      const current = await tx.design.findUnique({ where: { id: design.designId }, select: { configuration: true, assetMemberships: { select: { assetId: true } } } });
+      if (!current) return 0;
+      const comparison = compareAssetMembership(current.configuration, current.assetMemberships.map((item) => item.assetId));
+      if (!comparison.missing.length) return 0;
+      const assets = await tx.uploadedAsset.findMany({ where: { id: { in: comparison.expected } }, select: { id: true, status: true, sha256: true } });
+      if (assets.length !== comparison.expected.length || assets.some((asset) => asset.status !== "READY" || !asset.sha256)) return 0;
+      return (await tx.designAsset.createMany({ data: comparison.missing.map((assetId) => ({ designId: design.designId, assetId })), skipDuplicates: true })).count;
+    });
+    membershipsCreated += created;
+  }
+  return Object.freeze({ ...report, membershipsCreated, alreadyExistingMemberships: report.existingRelationships });
+}

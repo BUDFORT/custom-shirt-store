@@ -16,7 +16,7 @@ Repository evidence:
 - Local storage permits only server-derived `quarantine`, `ready`, and `orders/.../artifacts` keys and rejects traversal; it stores a payload plus `.type`, and `writeOnce` additionally stores `.sha256` (`lib/designs/storage/local.ts`). `move()` is two renames, so it can leave a split sidecar state.
 - Checkout snapshots contain canonical design JSON and asset IDs, names, content types, and SHA-256 values. `OrderItem.designSnapshot` copies that immutable snapshot. The live design and READY asset rows are rechecked before order creation (`lib/payments/stripe/checkout-intent.ts`, `lib/payments/stripe/reconciliation-service.ts`).
 - A `ProductionArtifact` claim retains scalar source provenance, while its READY order-owned bytes are independent. Materialization still requires the source to be READY until copying succeeds; it verifies source and destination hashes (`prisma/schema.prisma`, `lib/production-artifacts/service.ts`).
-- The legacy admin artwork route still resolves a paid snapshot asset through the live `UploadedAsset` row and ready object. It must be cut over to order artifacts before paid source pruning (`app/api/admin/design-assets/[assetId]/route.ts`).
+- Paid-order admin previews and downloads use authenticated READY `ProductionArtifact` `SOURCE_COPY` objects. The legacy admin artwork route has no runtime callers and is retained only pending a separate removal decision.
 
 Answers to the audit questions:
 
@@ -196,9 +196,13 @@ First add the additive `DesignAsset` model plus read-only consistency/backfill r
 
 Phase 1 adds only the composite-key `DesignAsset` membership table and transactional membership creation for newly saved designs. `UploadedAsset.designId` remains present and unchanged for compatibility. A save validates owner-scoped READY assets, creates the immutable design and distinct membership rows in one serializable transaction, then verifies exact equality between canonical JSON membership and relational membership. Deduplication returns an existing design only when its canonical configuration and relationship set both agree.
 
-Historical verification is read-only and guarded by `ASSET_RECONCILIATION="dry_run"`. Run `pnpm design-assets:verify` to scan in bounded keyset batches and report consistent, missing, extra, malformed, ownership-mismatched, and non-verified references. The backfill framework reports `proposedRelationships` but deliberately performs no writes in this phase. `ASSET_RECONCILIATION="enabled"` is rejected.
+Historical verification is read-only and guarded by `ASSET_RECONCILIATION="dry_run"`. Run `pnpm design-assets:verify` to scan in bounded keyset batches and report consistent, missing, extra, malformed, ownership-mismatched, and non-verified references. The backfill framework reports `proposedRelationships`. A separately invoked guarded backfill may run only with `ASSET_RECONCILIATION="repair"` against an explicitly isolated database; it creates only missing `DesignAsset` joins for canonical configurations whose full referenced set is READY and valid. It never invents joins for malformed, missing, ownership-mismatched, or non-READY references, and its second run is idempotent. `ASSET_RECONCILIATION="enabled"` is rejected.
 
 No deletion eligibility service, cleanup worker, storage removal, tombstone, lifecycle mutation, or backfill write is enabled. Cleanup must remain in reporting/dry-run mode until historical coverage and consistency have been reviewed and a later implementation is explicitly approved.
+
+## Phase 2.5 verification note
+
+The isolated webhook concurrency suite has observed one transient PostgreSQL `P2034`/deadlock run that exhausted its existing retry budget; an immediate rerun passed. Record this as a live-payment-readiness follow-up. It does not change asset lifecycle semantics and must be reviewed separately before live payment rollout.
 
 ## Phase 2 implementation notes
 
