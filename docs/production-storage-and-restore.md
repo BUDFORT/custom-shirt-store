@@ -82,3 +82,13 @@ The object-storage restore exercise remains the isolated checksum-verified adapt
 ## Remaining operational work
 
 Before production enablement, configure and independently review private-bucket IAM, encryption, backup/replication, retention/legal-hold rules, monitoring/alerts, a protected backup manifest store, and a real isolated-provider restore drill. None of this authorizes destructive cleanup.
+
+## Phase 3C-A cross-system verification record — 2026-08-11
+
+An isolated disposable PostgreSQL database was migrated, schema-checked, seeded, and exercised with a paired synthetic paid-customized fixture and a matching private R2 `SOURCE_COPY` object. The fixture was checked through the server-only production-artifact integrity manifest and paid-artifact coverage service.
+
+The authenticated artifact download was then verified through a dedicated isolated real Next.js process, bound to that disposable database before startup. The real route rejected an unauthenticated request, served the exact authenticated object bytes with private/no-store and nosniff headers, and rejected a valid session paired with an incorrect order scope. The harness used a synthetic test-only administrator session and never used development administrator credentials.
+
+The verification also created a deliberately checksum-mismatched isolated artifact and confirmed that the manifest reported a mismatch. It confirmed that the paid artifact remains valid when its mutable source object is absent, and that the synthetic `CheckoutIntent`, `PaymentRecord`, `PaymentEvent`, paid `Order`, `OrderItem`, `OrderItemAssetReference`, and `ProductionArtifact` graph is coherent. All synthetic R2 objects and the isolated database were removed after verification.
+
+This is a non-production verification record. It does not enable `ASSET_CLEANUP=enabled`, does not authorize destructive cleanup, and does not replace a deployed-provider backup/restore drill or a production operational review.

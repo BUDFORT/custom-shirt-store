@@ -1,0 +1,10 @@
+import { spawn } from "node:child_process";
+import { config as loadEnv } from "dotenv";
+loadEnv({ quiet: true });
+const source = process.env.DATABASE_URL;
+if (!source) throw new Error("DATABASE_URL is required.");
+const url = new URL(source);
+url.pathname = "/customshirtstore_phase3c_cross_test";
+const child = spawn(process.execPath, ["--conditions=react-server", "--experimental-strip-types", "tests/helpers/phase3c-finalize.ts"], { cwd: process.cwd(), env: { ...process.env, DATABASE_URL: url.toString(), TEST_DATABASE_URL: url.toString(), RUN_DATABASE_TESTS: "1" }, stdio: "inherit" });
+const [code] = await new Promise((resolve) => child.on("close", (...args) => resolve(args)));
+process.exitCode = code ?? 1;
