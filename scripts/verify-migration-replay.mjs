@@ -117,13 +117,20 @@ try {
     "SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND indexname = ANY($1::text[])",
     [expectedIndexes],
   );
+  const counters = await smokeClient.query(
+    "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'AssetCleanupRun' AND column_name = ANY($1::text[])",
+    [["tombstoned", "retryableFailures", "integrityFailures", "operatorReview", "bytesDeleted", "staleClaimsReclaimed"]],
+  );
   const presentTables = new Set(tables.rows.map(({ tablename }) => tablename));
   const presentIndexes = new Set(indexes.rows.map(({ indexname }) => indexname));
   const missingTables = expectedTables.filter((name) => !presentTables.has(name));
   const missingIndexes = expectedIndexes.filter((name) => !presentIndexes.has(name));
-  if (missingTables.length || missingIndexes.length) {
+  const presentCounters = new Set(counters.rows.map(({ column_name }) => column_name));
+  const expectedCounters = ["tombstoned", "retryableFailures", "integrityFailures", "operatorReview", "bytesDeleted", "staleClaimsReclaimed"];
+  const missingCounters = expectedCounters.filter((name) => !presentCounters.has(name));
+  if (missingTables.length || missingIndexes.length || missingCounters.length) {
     throw new Error(
-      `Schema smoke test failed. Missing tables: ${missingTables.join(", ") || "none"}. Missing indexes: ${missingIndexes.join(", ") || "none"}.`,
+      `Schema smoke test failed. Missing tables: ${missingTables.join(", ") || "none"}. Missing indexes: ${missingIndexes.join(", ") || "none"}. Missing counters: ${missingCounters.join(", ") || "none"}.`,
     );
   }
   console.log(

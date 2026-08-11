@@ -280,3 +280,20 @@ The approved prerequisite contracts are now implemented while `ASSET_CLEANUP=ena
 2. Add the approved disabled-by-default worker/CLI gating, limits, operator confirmation, and durable deletion events/counters.
 3. Complete the full destructive fixture matrix only against isolated PostgreSQL plus temporary storage.
 4. Before production enablement, provide a production private-object-storage adapter, backup/restore evidence, monitoring and runbooks, approved retention policy, and an explicit production confirmation process.
+
+## Test-Only Destructive State Machine
+
+Phase 3B now has a server-only `runAssetCleanupDestructiveTest` harness. It is not imported by application routes, normal commands, or the dry-run cleanup CLI. It refuses to run unless all of the following hold: `NODE_ENV=test`, `RUN_DATABASE_TESTS=1`, an isolated `TEST_DATABASE_URL`, `ASSET_CLEANUP_TEST_DESTRUCTIVE=enabled`, and a storage root below the operating-system temporary directory.
+
+The workflow first uses the same eligibility predicate as dry-run, acquires an owned claim, revalidates eligibility, transitions to `DELETING`, verifies a complete representation and exact immutable identity, invokes `deleteVerified`, and finalizes a tombstone only after complete absence. The `UploadedAsset` row, provenance, storage key, DesignAsset rows, snapshots, and ProductionArtifacts remain intact. `ASSET_CLEANUP=enabled` is still rejected by normal configuration and the normal cleanup CLI.
+
+Retryable storage or finalization failures retain a typed failure code and schedule bounded retry. Partial representations and identity mismatches become terminal operator-review failures. A stale `DELETING` row is reclaimed only through a new claim and a full eligibility recheck; it does not implicitly authorize another deletion. Complete absence is accepted only when a prior owned destructive attempt establishes recovery provenance.
+
+The isolated PostgreSQL plus temporary-storage matrix covers successful tombstones, dependency blocks, identity and representation failures, transient failures, post-delete finalization recovery, unexpected absence, stale ownership, concurrent workers, and batch/byte limits. This is safety evidence for future work only. Development and production destructive cleanup remain impossible.
+
+### Test-Only Verification Results
+
+- The dedicated destructive matrix passes against a fresh isolated PostgreSQL database and unique operating-system temporary storage root. It verifies tombstone idempotency, typed failure/retry state, stale `DELETING` recovery, two-worker convergence, dependency races, and bounded batch/byte behavior.
+- The complete guarded suite passes with **229 passed, 0 failed, 1 skipped**. The normal suite remains non-destructive and retains its guarded-test skips.
+- Fresh migration replay applies all thirteen migrations, validates the schema, reports zero drift, and verifies the Phase 3B run-counter columns.
+- The active replacement development database received only the harmless additive run-counter migration. No cleanup workflow, `deleteVerified` call, storage deletion, row deletion, or source mutation was run there.
