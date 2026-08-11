@@ -69,6 +69,16 @@ No production migration is performed by this change. An approved migration must 
 
 If `pg_dump` and `pg_restore` plus an isolated PostgreSQL database are available, restore a backup into a new empty test database, run Prisma migration status, and verify `PaymentRecord`, `Order`, `OrderItem`, `ProductionArtifact`, and `OrderItemAssetReference` data. This workspace did not run that exercise unless a verification report explicitly says otherwise; no development database may be overwritten.
 
+### Isolated verification record — 2026-08-11
+
+Two disposable databases ending in `_test` were created: one source and one empty restore target. All thirteen migrations were applied to the source and the catalog seed was run. The complete guarded suite was then run serially against that source with `RUN_DATABASE_TESTS=1`; it completed with **240 passed, 0 failed, 0 skipped**. The known webhook concurrency path emitted retryable `P2034` events and completed successfully.
+
+A synthetic customized paid-order fixture was added only to the source database. It included a `CheckoutIntent`, `PaymentRecord`, `PaymentEvent`, paid `Order`, customized `OrderItem`, `OrderItemAssetReference`, READY `ProductionArtifact`, `Design`, `DesignAsset`, and READY `UploadedAsset`, alongside seeded product/variant/inventory data.
+
+Native PostgreSQL 17 `pg_dump --format=custom --no-owner` produced a custom archive of the source database and `pg_restore --no-owner` restored it into the separate target. The local 17 restore client reported one compatibility warning for `SET transaction_timeout = 0` from the newer server dump and returned nonzero, but continued restoring the archive. Direct target-database verification confirmed the fixture `PaymentRecord`, `Order`, `OrderItem`, and `ProductionArtifact` rows survived. This is useful evidence, but a production drill must use client tooling compatible with the production server version and must treat a nonzero restore result as a failed operational restore until rerun cleanly.
+
+The object-storage restore exercise remains the isolated checksum-verified adapter test described above; it is not a deployed provider backup claim. If a database is restored without its matching object backup, if objects are restored without the database, or if timestamps differ, the expected result is an integrity/reconciliation incident—not silent acceptance or replacement of source bytes.
+
 ## Remaining operational work
 
 Before production enablement, configure and independently review private-bucket IAM, encryption, backup/replication, retention/legal-hold rules, monitoring/alerts, a protected backup manifest store, and a real isolated-provider restore drill. None of this authorizes destructive cleanup.
