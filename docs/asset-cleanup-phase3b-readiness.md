@@ -22,6 +22,12 @@ It must not delete database rows, DesignAsset provenance, order snapshots, or Pr
 
 Phase 3C is production enablement only: a private production object-store implementation, backup/restore exercises, production-like dry-run history, monitoring and alerts, an operator runbook, approved retention policy, and an explicit deployment-only confirmation process. These are not prerequisites for writing disabled, isolated Phase 3B code.
 
+## Phase 3C-A implementation status
+
+Phase 3C-A adds a server-only private S3-compatible adapter, suitable for Cloudflare R2 through its HTTPS endpoint, and a protected ProductionArtifact integrity-manifest service. The adapter maps its one-object representation to `PRESENT`, `ABSENT`, and `UNAVAILABLE`; `PARTIAL` has no ordinary atomic-object representation. It verifies SHA-256 metadata against actual bytes and preserves create-if-absent, idempotent-retry, identity-mismatch, and verified-delete semantics.
+
+Its adapter-level restore test uses isolated in-memory S3-compatible prefixes to copy, remove, restore, and checksum-verify both READY source artwork and paid ProductionArtifact data. This is not a deployed-provider or production-backup claim. See [production storage and restore](./production-storage-and-restore.md) for configuration, provider security, retention, backup, migration, and restore requirements. `ASSET_CLEANUP=enabled` remains rejected and production destructive cleanup remains impossible.
+
 ## Current Blockers
 
 | Classification | Blocker | Why it blocks Phase 3B implementation |
