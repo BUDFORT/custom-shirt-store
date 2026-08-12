@@ -14,7 +14,7 @@ Before any separate destructive-runner approval, retain at least three clean dry
 
 ## Retention and approval
 
-Retention defaults are centralized in `.env.example`: expired PENDING grace, READY unused-source grace, unpaid Design retention, active-checkout protection, paid-source retention, ProductionArtifact retention, tombstone retention, and backup retention. They are operational defaults only. Set `ASSET_RETENTION_APPROVAL=approved` only after business/legal approval; the checklist otherwise fails.
+The approved initial policy is centralized in `.env.example`: 24-hour PENDING safety grace, 60-day READY unused-source grace, 90-day unpaid Design retention, 180-day CheckoutIntent retention, 30-day paid-source overlap after verified READY source-copy coverage, seven-year ProductionArtifact and lifecycle-audit retention, one-year tombstone retention, and 90-day database/object-backup retention. Retention age never overrides DesignAsset, active-checkout, paid-artifact, integrity, or claim protections. Set `ASSET_RETENTION_APPROVAL=approved` only after business/legal approval; the checklist otherwise fails.
 
 ## Pause, recovery, and rollback
 

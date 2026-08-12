@@ -22,7 +22,7 @@ export function createAssetEligibilityService(database: PrismaClient, config = a
     const coverage = await evaluatePaidArtifactCoverage(database, assetId);
     if (coverage.outcome === "INCIDENT") return result(assetId, "incident", coverage.reason as AssetEligibility["reason"], asset.byteSize);
     if (coverage.outcome === "NOT_COVERED") return result(assetId, "blocked", coverage.reason as AssetEligibility["reason"], asset.byteSize);
-    const artifacts = await database.productionArtifact.findMany({ where: { sourceAssetId: assetId }, select: { status: true } });
+    const artifacts = await database.productionArtifact.findMany({ where: { sourceAssetId: assetId }, select: { status: true, verifiedAt: true } });
     if (artifacts.some((artifact) => artifact.status === "INTEGRITY_FAILURE")) return result(assetId, "incident", "BLOCKED_BY_INTEGRITY_FAILURE", asset.byteSize);
     if (artifacts.some((artifact) => artifact.status !== "READY")) return result(assetId, "blocked", "BLOCKED_BY_NONREADY_PRODUCTION_ARTIFACT", asset.byteSize);
     if (asset.designMemberships.length) return result(assetId, "blocked", "BLOCKED_BY_DESIGN", asset.byteSize);
@@ -44,6 +44,10 @@ export function createAssetEligibilityService(database: PrismaClient, config = a
     if (paidReference && coverage.outcome !== "COVERED") return result(assetId, "incident", "PAID_ARTIFACT_COVERAGE_MISSING" as AssetEligibility["reason"], asset.byteSize);
     if (paidReference && artifacts.length === 0) return result(assetId, "incident", "INCIDENT_MISSING_EXPECTED_RECORD", asset.byteSize);
     if (paidReference && config.legacyAdminDependency) return result(assetId, "blocked", "BLOCKED_BY_LEGACY_ADMIN_DEPENDENCY", asset.byteSize);
+    if (paidReference) {
+      const verifiedCopies = artifacts.filter((artifact) => artifact.status === "READY" && artifact.verifiedAt);
+      if (!verifiedCopies.length || verifiedCopies.some((artifact) => now.getTime() < artifact.verifiedAt!.getTime() + config.paidSourceRetentionMs)) return result(assetId, "blocked", "BLOCKED_BY_GRACE_PERIOD", asset.byteSize);
+    }
     if (asset.status === "PENDING") {
       if (!asset.expiresAt || now.getTime() < asset.expiresAt.getTime() + config.pendingSafetyGraceMs) return result(assetId, "blocked", "BLOCKED_BY_GRACE_PERIOD", asset.byteSize);
       return result(assetId, "eligible", "ELIGIBLE_EXPIRED_PENDING", asset.byteSize);
