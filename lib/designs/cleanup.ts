@@ -46,9 +46,12 @@ export async function releaseAssetCleanupClaim(database: PrismaClient, input: { 
   return true;
 }
 
-export async function runAssetCleanup(database: PrismaClient, options: { mode: "dry_run"; batchSize?: number; cursor?: string; now: Date }) {
-  const config = assetLifecycleConfig();
-  if (config.cleanup !== "dry_run" || options.mode !== "dry_run") throw new Error("Destructive cleanup is not implemented.");
+export async function runAssetCleanup(database: PrismaClient, options: { mode: "dry_run"; batchSize?: number; cursor?: string; now: Date; allowEnabledDryRun?: boolean }) {
+  const configured = assetLifecycleConfig();
+  if (options.mode !== "dry_run" || (configured.cleanup !== "dry_run" && !(configured.cleanup === "enabled" && options.allowEnabledDryRun))) throw new Error("Destructive cleanup is not implemented.");
+  // This run never calls storage deletion. Enabled mode can request this same
+  // authoritative parity scan before a separately guarded Runner-B execution.
+  const config = configured.cleanup === "enabled" ? { ...configured, cleanup: "dry_run" as const } : configured;
   const batchSize = Math.min(Math.max(options.batchSize ?? 25, 1), 100);
   const run = await database.assetCleanupRun.create({ data: { mode: "DRY_RUN", batchSize, cursor: options.cursor } });
   const rows = await database.uploadedAsset.findMany({ orderBy: { id: "asc" }, take: batchSize, ...(options.cursor ? { cursor: { id: options.cursor }, skip: 1 } : {}), select: { id: true } });

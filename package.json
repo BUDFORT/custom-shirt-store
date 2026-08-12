@@ -16,6 +16,7 @@
     "design-assets:verify": "node --conditions=react-server --experimental-strip-types scripts/verify-design-assets.mjs",
     "design-assets:reconcile": "node --conditions=react-server --experimental-strip-types scripts/reconcile-design-assets.mjs",
     "design-assets:cleanup": "node --conditions=react-server --experimental-strip-types scripts/cleanup-design-assets.mjs",
+    "design-assets:cleanup:production": "node --conditions=react-server --experimental-strip-types scripts/cleanup-design-assets-production.mjs",
     "order-item-assets:backfill": "node --conditions=react-server --experimental-strip-types scripts/backfill-order-item-asset-references.mjs",
     "prisma:seed": "prisma db seed",
     "postinstall": "prisma generate"

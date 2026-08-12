@@ -27,6 +27,11 @@ export type DestructiveTestRunOptions = Readonly<{
   /** Test-only pause barrier; never exposed to an application invocation surface. */
   mayContinue?: (stage: "before_claim" | "before_deleting" | "after_delete") => Promise<boolean> | boolean;
   nowMs?: () => number;
+  /** Internal server-only authorization supplied by Runner-B; never user input. */
+  runnerAuthorization?: "runner_b";
+  operatorLabel?: string;
+  freshDryRunId?: string;
+  preflightSummary?: Record<string, unknown>;
 }>;
 
 export type DestructiveTestRunReport = Readonly<{
@@ -106,7 +111,7 @@ async function finalize(database: PrismaClient, input: { assetId: string; runId:
  * provenance; only a complete temporary-storage representation can be removed.
  */
 export async function runAssetCleanupDestructiveTest(database: PrismaClient, storage: DesignAssetStorage, options: DestructiveTestRunOptions): Promise<DestructiveTestRunReport> {
-  assertDestructiveTestGuards(options.temporaryStorageRoot);
+  if (options.runnerAuthorization !== "runner_b") assertDestructiveTestGuards(options.temporaryStorageRoot);
   const nowMs = options.nowMs ?? Date.now;
   const startedAt = nowMs();
   const batchSize = Math.min(Math.max(options.batchSize ?? 25, 1), 100);
@@ -114,7 +119,7 @@ export async function runAssetCleanupDestructiveTest(database: PrismaClient, sto
   const timeBudgetMs = Math.min(Math.max(options.timeBudgetMs ?? 30_000, 1), 60_000);
   const maxAttempts = Math.min(Math.max(options.maxAttempts ?? DEFAULT_MAX_ATTEMPTS, 1), 20);
   const config = assetLifecycleConfig({ ...process.env, ASSET_CLEANUP: "dry_run" });
-  const run = await database.assetCleanupRun.create({ data: { mode: "ENABLED", batchSize, cursor: options.cursor } });
+  const run = await database.assetCleanupRun.create({ data: { mode: "ENABLED", batchSize, cursor: options.cursor, operatorLabel: options.operatorLabel, freshDryRunId: options.freshDryRunId, preflightSummary: options.preflightSummary as never } });
   const staleBefore = new Date(options.now.getTime() - config.cleanupClaimTimeoutMs);
   const rows = await database.uploadedAsset.findMany({
     where: { ...(options.assetIds ? { id: { in: [...new Set(options.assetIds)] } } : {}), OR: [

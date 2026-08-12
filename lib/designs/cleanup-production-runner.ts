@@ -8,6 +8,7 @@ import { runAssetCleanupDestructiveTest, type DestructiveTestRunOptions } from "
 import type { DesignAssetStorage } from "./storage/contracts.ts";
 
 export const PRODUCTION_CLEANUP_LEASE_KEY = "production";
+export const RUNNER_B_LIMITS = Object.freeze({ maxAssets: 1, maxBytes: 5 * 1024 * 1024, timeBudgetMs: 30_000, concurrency: 1 });
 const tokenHash = (token: string) => createHash("sha256").update(token).digest("hex");
 const testDatabase = (value: string | undefined) => !!value && /(?:_|-)test$/i.test(new URL(value).pathname.replace(/^\//, ""));
 
@@ -52,6 +53,9 @@ export async function releaseProductionCleanupLease(database: PrismaClient, runI
 function assertRunnerATestOnly(env: NodeJS.ProcessEnv = process.env) {
   if (env.NODE_ENV !== "test" || env.RUN_DATABASE_TESTS !== "1" || env.ASSET_CLEANUP_RUNNER_A_TEST !== "enabled" || !testDatabase(env.TEST_DATABASE_URL) || env.TEST_DATABASE_URL === env.DATABASE_URL || env.DESIGN_STORAGE_DRIVER !== "s3" || !env.DESIGN_S3_PREFIX?.includes("test")) throw new Error("Runner-A is available only to the isolated destructive test harness.");
 }
+function assertRunnerBExecution(env: NodeJS.ProcessEnv = process.env) {
+  if (env.NODE_ENV !== "production" || env.ASSET_CLEANUP !== "enabled" || env.ASSET_CLEANUP_PRODUCTION_CONFIRMATION !== ASSET_CLEANUP_PRODUCTION_CONFIRMATION || env.CUSTOM_DESIGNS !== "enabled" || env.DESIGN_STORAGE_DRIVER !== "s3" || env.ASSET_RETENTION_APPROVAL !== "approved" || !/^[a-z][a-z0-9-]{2,63}$/i.test(env.ASSET_CLEANUP_OPERATOR_LABEL ?? "")) throw new Error("Runner-B execution is unavailable.");
+}
 
 /** Runner-A bridge: production semantics, but invocation is deliberately test-only until Runner-B approval. */
 export async function runProductionAssetCleanupRunnerATest(database: PrismaClient, storage: DesignAssetStorage, options: Omit<DestructiveTestRunOptions, "batchSize" | "maxBytes" | "timeBudgetMs">) {
@@ -62,6 +66,17 @@ export async function runProductionAssetCleanupRunnerATest(database: PrismaClien
   try {
     const root = path.resolve(options.temporaryStorageRoot);
     if (!root.startsWith(path.resolve(os.tmpdir()))) throw new Error("Runner-A temporary storage must be isolated.");
-    return await runAssetCleanupDestructiveTest(database, storage, { ...options, batchSize: 1, maxBytes: 5 * 1024 * 1024, timeBudgetMs: 30_000 });
+    return await runAssetCleanupDestructiveTest(database, storage, { ...options, batchSize: RUNNER_B_LIMITS.maxAssets, maxBytes: RUNNER_B_LIMITS.maxBytes, timeBudgetMs: RUNNER_B_LIMITS.timeBudgetMs });
+  } finally { await releaseProductionCleanupLease(database, runId, lease.token); }
+}
+
+/** Server-only Runner-B adapter. Its caller must have completed preflight and the human confirmation. */
+export async function runProductionAssetCleanupRunnerB(database: PrismaClient, storage: DesignAssetStorage, input: Readonly<{ operatorLabel: string; freshDryRunId: string; preflightSummary: Record<string, unknown>; now: Date; temporaryStorageRoot: string; mayContinue?: DestructiveTestRunOptions["mayContinue"] }>) {
+  assertRunnerBExecution();
+  const runId = `runner_b_${randomUUID().replaceAll("-", "")}`;
+  const lease = await acquireProductionCleanupLease(database, runId, input.now);
+  if (!lease) return Object.freeze({ state: "BUSY" as const });
+  try {
+    return Object.freeze({ state: "COMPLETED" as const, report: await runAssetCleanupDestructiveTest(database, storage, { temporaryStorageRoot: input.temporaryStorageRoot, now: input.now, batchSize: RUNNER_B_LIMITS.maxAssets, maxBytes: RUNNER_B_LIMITS.maxBytes, timeBudgetMs: RUNNER_B_LIMITS.timeBudgetMs, runnerAuthorization: "runner_b", operatorLabel: input.operatorLabel, freshDryRunId: input.freshDryRunId, preflightSummary: input.preflightSummary, mayContinue: input.mayContinue }) });
   } finally { await releaseProductionCleanupLease(database, runId, lease.token); }
 }

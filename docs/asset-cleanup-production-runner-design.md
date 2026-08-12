@@ -19,3 +19,19 @@ The R2 test always creates a unique sub-prefix beneath a configured prefix conta
 The pre-flight evaluator returns `READY` only when custom designs, private S3 storage, production mode, cleanup enablement, exact confirmation, retention approval, fresh backup evidence, three-run stability, DesignAsset consistency, paid coverage, quiet alerts, and explicit invocation all pass. Runner-A cannot use that result to execute production cleanup.
 
 Runner-B requires separate approval for a manual server-side CLI, operational ownership, and a separately approved canary. Production destructive cleanup remains disabled.
+
+## Runner-B manual invocation
+
+Runner-B is the only approved manual ignition surface:
+
+```text
+pnpm design-assets:cleanup:production
+```
+
+It accepts no arguments. In particular, an operator cannot supply asset IDs, storage keys, prefixes, database URLs, confirmation values, force flags, or retention overrides. The required server-only environment label is `ASSET_CLEANUP_OPERATOR_LABEL=primary-operator`; it must be a bounded, non-secret label and is stored on the enabled `AssetCleanupRun`. Runner-B never derives identity from a Windows user name or email address.
+
+Before it can prompt, Runner-B evaluates the existing production preflight and starts the same bounded fresh dry run used as parity evidence. It prints a sanitized summary only: gate results, alert count, candidate count/estimated bytes, label, limits, and generated run ID. It never prints database URLs, storage keys, credentials, raw customer data, or secrets.
+
+When every gate is READY, the operator must type the generated run ID exactly. EOF, Ctrl+C, blank or mismatched input aborts before any destructive claim. Exit states are `SUCCESS=0`, `BLOCKED=2`, `ABORTED=3`, `REVIEW_REQUIRED=4`, and `FAILED=5`. The initial limits remain one asset, 5 MiB, 30 seconds, and one storage operation. `ASSET_CLEANUP` is read again at the state-machine barriers, so disabling it after the prompt prevents a new claim or transition.
+
+The current deployed/local environment intentionally has neither `ASSET_CLEANUP=enabled` nor the exact destructive confirmation. Therefore invoking Runner-B currently returns `BLOCKED` before a database or object-storage operation. There is no scheduler, HTTP route, admin UI, webhook, browser entry point, or background worker. Runner-C canary execution requires a separate approval.
