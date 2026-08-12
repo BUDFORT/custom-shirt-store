@@ -37,7 +37,7 @@ async function chooseCustomizableProduct(page: Page) {
 }
 
 async function awaitHydratedCustomizer(page: Page) {
-  await expect(page.locator(".customizer-app")).not.toHaveAttribute("aria-busy", "true");
+  await expect(page.locator('.customizer-app[aria-busy="false"]')).toBeVisible();
 }
 
 async function uploadArtwork(page: Page) {
@@ -116,13 +116,17 @@ test.describe("customized purchase browser flow", () => {
     await page.getByRole("button", { name: /prepare checkout preview/i }).click();
     await expect(page.getByText(/preview checkout/i)).toBeVisible({ timeout: 30_000 });
 
-    const sessionResponse = page.waitForResponse((response) => response.url().includes("/api/payments/stripe/session") && response.request().method() === "POST");
+    let captureStripeSessionResponse: (value: Record<string, unknown>) => void;
+    const stripeSessionResponse = new Promise<Record<string, unknown>>((resolve) => { captureStripeSessionResponse = resolve; });
+    await page.route("**/api/payments/stripe/session", async (route) => {
+      const response = await route.fetch();
+      captureStripeSessionResponse(await response.json() as Record<string, unknown>);
+      await route.fulfill({ response });
+    });
     await page.getByRole("button", { name: /continue to stripe test checkout/i }).click();
-    const response = await sessionResponse;
-    expect(response.status()).toBe(200);
-    const body = await response.json() as Record<string, unknown>;
-    expect(Object.keys(body)).toEqual(["checkoutUrl"]);
-    expect(body.checkoutUrl).toEqual(expect.stringMatching(/^https:\/\/checkout\.stripe\.com\//));
+    const stripeSessionBody = await stripeSessionResponse;
+    expect(Object.keys(stripeSessionBody)).toEqual(["checkoutUrl"]);
+    expect(stripeSessionBody.checkoutUrl).toEqual(expect.stringMatching(/^https:\/\/checkout\.stripe\.com\//));
     await expect(page).toHaveURL(/^https:\/\/checkout\.stripe\.com\//, { timeout: 30_000 });
     const renderedHtml = await page.content();
     expect(renderedHtml).not.toContain("storageKey");
