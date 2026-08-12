@@ -28,11 +28,22 @@ export function evaluateProductionCleanupPreflight(input: Readonly<{ env: Record
 
 export async function acquireProductionCleanupLease(database: PrismaClient, runId: string, now: Date, leaseMs = 60_000) {
   const token = randomUUID(), hash = tokenHash(token), expiresAt = new Date(now.getTime() + leaseMs);
-  const existing = await database.assetCleanupExecutionLease.findUnique({ where: { key: PRODUCTION_CLEANUP_LEASE_KEY } });
-  if (existing && existing.expiresAt >= now) return null;
-  const claimed = await database.assetCleanupExecutionLease.upsert({ where: { key: PRODUCTION_CLEANUP_LEASE_KEY }, update: { tokenHash: hash, holderRunId: runId, acquiredAt: now, renewedAt: now, expiresAt }, create: { key: PRODUCTION_CLEANUP_LEASE_KEY, tokenHash: hash, holderRunId: runId, acquiredAt: now, renewedAt: now, expiresAt } });
-  if (claimed.tokenHash !== hash || claimed.holderRunId !== runId) return null;
-  return Object.freeze({ token, expiresAt });
+  // A read followed by upsert permits two simultaneous callers to overwrite one
+  // another. Claim only an expired row, or win the unique-key create race.
+  const reclaimed = await database.assetCleanupExecutionLease.updateMany({
+    where: { key: PRODUCTION_CLEANUP_LEASE_KEY, expiresAt: { lt: now } },
+    data: { tokenHash: hash, holderRunId: runId, acquiredAt: now, renewedAt: now, expiresAt },
+  });
+  if (reclaimed.count === 1) return Object.freeze({ token, expiresAt });
+  try {
+    await database.assetCleanupExecutionLease.create({ data: { key: PRODUCTION_CLEANUP_LEASE_KEY, tokenHash: hash, holderRunId: runId, acquiredAt: now, renewedAt: now, expiresAt } });
+    return Object.freeze({ token, expiresAt });
+  } catch (error) {
+    // The primary-key conflict is the expected competing-runner outcome. Do not
+    // disclose database details from this server-only test bridge.
+    if ((error as { code?: string }).code === "P2002") return null;
+    throw error;
+  }
 }
 export async function releaseProductionCleanupLease(database: PrismaClient, runId: string, token: string) {
   return (await database.assetCleanupExecutionLease.deleteMany({ where: { key: PRODUCTION_CLEANUP_LEASE_KEY, holderRunId: runId, tokenHash: tokenHash(token) } })).count === 1;

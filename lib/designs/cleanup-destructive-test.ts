@@ -24,6 +24,9 @@ export type DestructiveTestRunOptions = Readonly<{
   maxAttempts?: number;
   beforeRevalidation?: (input: Readonly<{ assetId: string; runId: string; claimId: string }>) => Promise<void> | void;
   beforeFinalize?: (input: Readonly<{ assetId: string; runId: string }>) => Promise<void> | void;
+  /** Test-only pause barrier; never exposed to an application invocation surface. */
+  mayContinue?: (stage: "before_claim" | "before_deleting" | "after_delete") => Promise<boolean> | boolean;
+  nowMs?: () => number;
 }>;
 
 export type DestructiveTestRunReport = Readonly<{
@@ -104,7 +107,8 @@ async function finalize(database: PrismaClient, input: { assetId: string; runId:
  */
 export async function runAssetCleanupDestructiveTest(database: PrismaClient, storage: DesignAssetStorage, options: DestructiveTestRunOptions): Promise<DestructiveTestRunReport> {
   assertDestructiveTestGuards(options.temporaryStorageRoot);
-  const startedAt = Date.now();
+  const nowMs = options.nowMs ?? Date.now;
+  const startedAt = nowMs();
   const batchSize = Math.min(Math.max(options.batchSize ?? 25, 1), 100);
   const maxBytes = Math.max(options.maxBytes ?? Number.MAX_SAFE_INTEGER, 0);
   const timeBudgetMs = Math.min(Math.max(options.timeBudgetMs ?? 30_000, 1), 60_000);
@@ -127,7 +131,8 @@ export async function runAssetCleanupDestructiveTest(database: PrismaClient, sto
   const report = { runId: run.id, scanned: 0, eligible: 0, claimed: 0, deleted: 0, tombstoned: 0, retryableFailures: 0, integrityFailures: 0, operatorReview: 0, bytesDeleted: 0, staleClaimsReclaimed: 0, nextCursor: rows.length > batchSize ? candidates.at(-1)?.id ?? null : null };
 
   for (const candidate of candidates) {
-    if (Date.now() - startedAt >= timeBudgetMs) break;
+    if (nowMs() - startedAt >= timeBudgetMs) break;
+    if (!(await options.mayContinue?.("before_claim") ?? true)) break;
     report.scanned++;
     const initial = await evaluate(candidate.id, options.now);
     if (initial.outcome !== "eligible") {
@@ -159,8 +164,9 @@ export async function runAssetCleanupDestructiveTest(database: PrismaClient, sto
     const expected = expectedAsset(source);
     if (!expected) {
       const failure = await fail(database, { assetId: candidate.id, runId: run.id, claimId, now: options.now, code: "SOURCE_IDENTITY_MISMATCH", attempt: 1, maxAttempts });
-      report.integrityFailures += Number(failure.integrity); report.operatorReview += Number(failure.operatorReview); continue;
+      report.integrityFailures += Number(failure.integrity); report.operatorReview += Number(failure.operatorReview); break;
     }
+    if (!(await options.mayContinue?.("before_deleting") ?? true)) { await release(database, candidate.id, claimId, run.id, "RUNNER_PAUSED_BEFORE_DELETING"); break; }
     const transitioned = await database.uploadedAsset.updateMany({ where: { id: candidate.id, cleanupState: "CLAIMED", cleanupClaimId: claimId }, data: { cleanupState: "DELETING", cleanupClaimedAt: options.now, deletionStartedAt: source.deletionStartedAt ?? options.now, deleteAttemptCount: { increment: 1 } } });
     if (!transitioned.count) continue;
     const attempt = (await database.uploadedAsset.findUniqueOrThrow({ where: { id: candidate.id }, select: { deleteAttemptCount: true } })).deleteAttemptCount;
@@ -168,34 +174,34 @@ export async function runAssetCleanupDestructiveTest(database: PrismaClient, sto
     const inspection = await storage.inspectDeletionTarget(source.storageKey, expected.components);
     if (inspection.state === "ABSENT" && !priorOwnedDelete) {
       const failure = await fail(database, { assetId: candidate.id, runId: run.id, claimId, now: options.now, code: "SOURCE_IDENTITY_MISMATCH", attempt, maxAttempts });
-      report.integrityFailures += Number(failure.integrity); report.operatorReview += Number(failure.operatorReview); continue;
+      report.integrityFailures += Number(failure.integrity); report.operatorReview += Number(failure.operatorReview); break;
     }
     if (inspection.state === "PARTIAL") {
       const failure = await fail(database, { assetId: candidate.id, runId: run.id, claimId, now: options.now, code: "STORAGE_PARTIAL_COMPONENTS", attempt, maxAttempts });
-      report.integrityFailures += Number(failure.integrity); report.operatorReview += Number(failure.operatorReview); continue;
+      report.integrityFailures += Number(failure.integrity); report.operatorReview += Number(failure.operatorReview); break;
     }
     if (inspection.state === "UNAVAILABLE") {
       const failure = await fail(database, { assetId: candidate.id, runId: run.id, claimId, now: options.now, code: "STORAGE_UNAVAILABLE", attempt, maxAttempts });
-      report.retryableFailures += Number(failure.retryable); report.operatorReview += Number(failure.operatorReview); continue;
+      report.retryableFailures += Number(failure.retryable); report.operatorReview += Number(failure.operatorReview); break;
     }
     if (inspection.state === "PRESENT" && (inspection.sha256 !== expected.sha256 || inspection.contentType !== expected.contentType || inspection.byteSize !== expected.byteSize)) {
       const failure = await fail(database, { assetId: candidate.id, runId: run.id, claimId, now: options.now, code: "SOURCE_IDENTITY_MISMATCH", attempt, maxAttempts });
-      report.integrityFailures += Number(failure.integrity); report.operatorReview += Number(failure.operatorReview); continue;
+      report.integrityFailures += Number(failure.integrity); report.operatorReview += Number(failure.operatorReview); break;
     }
     const receipt = inspection.state === "ABSENT"
       ? { outcome: "ALREADY_ABSENT" as const }
       : await storage.deleteVerified(source.storageKey, expected);
     if (receipt.outcome === "IDENTITY_MISMATCH") {
       const failure = await fail(database, { assetId: candidate.id, runId: run.id, claimId, now: options.now, code: "SOURCE_IDENTITY_MISMATCH", attempt, maxAttempts });
-      report.integrityFailures += Number(failure.integrity); report.operatorReview += Number(failure.operatorReview); continue;
+      report.integrityFailures += Number(failure.integrity); report.operatorReview += Number(failure.operatorReview); break;
     }
     if (receipt.outcome === "PARTIAL") {
       const failure = await fail(database, { assetId: candidate.id, runId: run.id, claimId, now: options.now, code: "STORAGE_PARTIAL_COMPONENTS", attempt, maxAttempts });
-      report.integrityFailures += Number(failure.integrity); report.operatorReview += Number(failure.operatorReview); continue;
+      report.integrityFailures += Number(failure.integrity); report.operatorReview += Number(failure.operatorReview); break;
     }
     if (receipt.outcome === "UNAVAILABLE") {
       const failure = await fail(database, { assetId: candidate.id, runId: run.id, claimId, now: options.now, code: "POST_DELETE_VERIFICATION_UNAVAILABLE", attempt, maxAttempts });
-      report.retryableFailures += Number(failure.retryable); report.operatorReview += Number(failure.operatorReview); continue;
+      report.retryableFailures += Number(failure.retryable); report.operatorReview += Number(failure.operatorReview); break;
     }
     try {
       await options.beforeFinalize?.({ assetId: candidate.id, runId: run.id });
@@ -205,7 +211,9 @@ export async function runAssetCleanupDestructiveTest(database: PrismaClient, sto
     } catch {
       const failure = await fail(database, { assetId: candidate.id, runId: run.id, claimId, now: options.now, code: "FINALIZE_DATABASE_UNAVAILABLE", attempt, maxAttempts });
       report.retryableFailures += Number(failure.retryable); report.operatorReview += Number(failure.operatorReview);
+      break;
     }
+    if (!(await options.mayContinue?.("after_delete") ?? true)) break;
   }
   await database.assetCleanupRun.update({ where: { id: run.id }, data: { status: "COMPLETED", completedAt: options.now, scanned: report.scanned, eligible: report.eligible, claimed: report.claimed, deleted: report.deleted, failed: report.retryableFailures + report.integrityFailures, tombstoned: report.tombstoned, retryableFailures: report.retryableFailures, integrityFailures: report.integrityFailures, operatorReview: report.operatorReview, bytesDeleted: report.bytesDeleted, staleClaimsReclaimed: report.staleClaimsReclaimed } });
   return Object.freeze(report);
