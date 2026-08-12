@@ -10,6 +10,7 @@
     "test": "node --conditions=react-server --experimental-strip-types --test tests/*.test.ts",
     "test:integration": "node --conditions=react-server --experimental-strip-types --test tests/cart-validation.integration.test.ts",
     "test:admin:integration": "node --conditions=react-server --experimental-strip-types --test tests/admin-orders.integration.test.ts",
+    "test:e2e:customized": "playwright test",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "prisma:verify-replay": "node scripts/verify-migration-replay.mjs",
@@ -36,6 +37,7 @@
     "stripe": "22.4.0"
   },
   "devDependencies": {
+    "@playwright/test": "1.61.1",
     "@tailwindcss/postcss": "^4",
     "@types/fabric": "^5.3.11",
     "@types/node": "^20",
