@@ -576,9 +576,26 @@ model AssetCleanupRun {
   bytesDeleted        Int                   @default(0)
   staleClaimsReclaimed Int                  @default(0)
   estimatedBytes      Int                   @default(0)
+  operatorLabel       String?
+  freshDryRunId       String?
+  preflightSummary    Json?
+  leaseTokenHash      String?
   startedAt           DateTime              @default(now())
   completedAt         DateTime?
   events              AssetLifecycleEvent[]
+}
+
+model AssetCleanupExecutionLease {
+  key            String   @id
+  tokenHash      String
+  holderRunId    String
+  acquiredAt     DateTime
+  renewedAt      DateTime
+  expiresAt      DateTime
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([expiresAt])
 }
 
 model OrderItemAssetReference {

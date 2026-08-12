@@ -80,6 +80,7 @@ const expectedTables = [
   "ProductionArtifact",
   "DesignAsset",
   "AssetCleanupRun",
+  "AssetCleanupExecutionLease",
   "AssetLifecycleEvent",
   "OrderItemAssetReference",
 ];
@@ -99,6 +100,7 @@ const expectedIndexes = [
   "UploadedAsset_cleanupState_cleanupClaimedAt_idx",
   "AssetLifecycleEvent_assetId_createdAt_idx",
   "AssetLifecycleEvent_runId_createdAt_idx",
+  "AssetCleanupExecutionLease_expiresAt_idx",
   "OrderItemAssetReference_sourceAssetId_sha256_idx",
   "OrderItemAssetReference_orderItemId_logicalKey_idx",
   "OrderItemAssetReference_orderItemId_sourceAssetId_sha256_key",
