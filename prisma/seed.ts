@@ -1,6 +1,6 @@
 import "dotenv/config";
 import { PrismaPg } from "@prisma/adapter-pg";
-import { PrismaClient, ProductStatus, ProductShippingClass, VariantStatus } from "../lib/generated/prisma/client";
+import { PrismaClient, ProductStatus, ProductShippingClass, ProductTaxClass, VariantStatus } from "../lib/generated/prisma/client";
 import { products } from "../lib/products.ts";
 
 const connectionString = process.env.DATABASE_URL;
@@ -14,8 +14,8 @@ async function main() {
     const category = await prisma.category.upsert({ where: { slug: categorySlug }, update: { name: demo.category }, create: { slug: categorySlug, name: demo.category } });
     const product = await prisma.product.upsert({
       where: { slug: demo.slug },
-      update: { categoryId: category.id, name: demo.name, description: demo.description, fit: demo.fit, details: demo.details, art: demo.art, accent: demo.accent, status: ProductStatus.ACTIVE, customizationEligible: true, shippingClass: ProductShippingClass.APPAREL },
-      create: { categoryId: category.id, slug: demo.slug, name: demo.name, description: demo.description, fit: demo.fit, details: demo.details, art: demo.art, accent: demo.accent, status: ProductStatus.ACTIVE, customizationEligible: true, shippingClass: ProductShippingClass.APPAREL },
+      update: { categoryId: category.id, name: demo.name, description: demo.description, fit: demo.fit, details: demo.details, art: demo.art, accent: demo.accent, status: ProductStatus.ACTIVE, customizationEligible: true, shippingClass: ProductShippingClass.APPAREL, taxClass: ProductTaxClass.APPAREL, productFamily: "APPAREL" },
+      create: { categoryId: category.id, slug: demo.slug, name: demo.name, description: demo.description, fit: demo.fit, details: demo.details, art: demo.art, accent: demo.accent, status: ProductStatus.ACTIVE, customizationEligible: true, shippingClass: ProductShippingClass.APPAREL, taxClass: ProductTaxClass.APPAREL, productFamily: "APPAREL" },
     });
     for (const color of demo.colors) for (const size of demo.sizes) {
       const sku = `TF-${code(demo.slug).slice(0, 10)}-${code(color.name)}-${code(size)}`;

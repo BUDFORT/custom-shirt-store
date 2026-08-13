@@ -98,6 +98,28 @@ enum ProductShippingClass {
   UNSUPPORTED
 }
 
+enum ProductTaxClass {
+  APPAREL
+  PRINTED_STICKER
+  PRINTED_PACKAGING
+  DTF_TRANSFER
+  UNSUPPORTED
+}
+
+enum ProductFamily {
+  APPAREL
+  PRINTED_PACKAGING
+  BANNER
+  STICKER
+  DTF_TRANSFER
+}
+
+enum CustomizationOrientation {
+  PORTRAIT
+  LANDSCAPE
+  SQUARE
+}
+
 enum CheckoutIntentStatus {
   CREATED
   SESSION_CREATED
@@ -182,6 +204,10 @@ model Product {
   status                ProductStatus    @default(DRAFT)
   customizationEligible Boolean          @default(false)
   shippingClass         ProductShippingClass @default(UNSUPPORTED)
+  taxClass              ProductTaxClass  @default(UNSUPPORTED)
+  productFamily         ProductFamily    @default(APPAREL)
+  defaultCustomizationTemplateId String?
+  defaultCustomizationTemplate ProductCustomizationTemplate? @relation("ProductDefaultCustomizationTemplate", fields: [defaultCustomizationTemplateId], references: [id], onDelete: Restrict)
   variants              ProductVariant[]
   images                ProductImage[]
   designs               Design[]
@@ -191,6 +217,7 @@ model Product {
 
   @@index([categoryId, status])
   @@index([status, createdAt])
+  @@index([defaultCustomizationTemplateId])
 }
 
 model ProductVariant {
@@ -202,6 +229,8 @@ model ProductVariant {
   color      String
   colorHex   String
   priceCents Int
+  customizationTemplateId String?
+  customizationTemplate ProductCustomizationTemplate? @relation("VariantCustomizationTemplate", fields: [customizationTemplateId], references: [id], onDelete: Restrict)
   status     VariantStatus  @default(DRAFT)
   inventory  Inventory?
   images     ProductImage[]
@@ -213,6 +242,52 @@ model ProductVariant {
   @@unique([productId, color, size])
   @@index([productId, status])
   @@index([color, size])
+  @@index([customizationTemplateId])
+}
+
+model ProductCustomizationTemplate {
+  id                 String                    @id @default(cuid())
+  templateKey        String
+  version            Int
+  productFamily      ProductFamily
+  displayName        String
+  physicalWidthMm    Int
+  physicalHeightMm   Int
+  orientation        CustomizationOrientation
+  decorationMethod   String
+  outputMetadata     Json?
+  customerMockups    Json?
+  printAreas         CustomizationPrintArea[]
+  defaultForProducts Product[]                 @relation("ProductDefaultCustomizationTemplate")
+  overrideForVariants ProductVariant[]         @relation("VariantCustomizationTemplate")
+  designs            Design[]
+  createdAt          DateTime                  @default(now())
+
+  @@unique([templateKey, version])
+  @@index([productFamily, templateKey])
+}
+
+model CustomizationPrintArea {
+  id                   String                       @id @default(cuid())
+  templateId           String
+  template             ProductCustomizationTemplate @relation(fields: [templateId], references: [id], onDelete: Restrict)
+  printAreaKey         String
+  displayName          String
+  surfaceKey           String
+  physicalWidthMm      Int
+  physicalHeightMm     Int
+  normalizedBounds     Json
+  safeZone             Json?
+  bleedZone            Json?
+  allowedLayerTypes    Json
+  maxArtworkWidthMm    Int?
+  maxArtworkHeightMm   Int?
+  outputRequirements   Json?
+  sortOrder            Int                         @default(0)
+  createdAt            DateTime                    @default(now())
+
+  @@unique([templateId, printAreaKey])
+  @@index([templateId, sortOrder])
 }
 
 model ProductImage {
@@ -302,6 +377,10 @@ model Order {
   shippingDestinationCountryCode String?
   shippingDestinationRegion String?
   taxCents                Int                     @default(0)
+  taxPolicyVersion        String?
+  taxProvider             String?
+  taxStatus               String?
+  taxSnapshot             Json?
   totalCents              Int
   shippingAddressId       String
   shippingAddress         Address                 @relation("ShippingAddress", fields: [shippingAddressId], references: [id], onDelete: Restrict)
@@ -503,6 +582,8 @@ model Design {
   product            Product         @relation(fields: [productId], references: [id], onDelete: Restrict)
   productVariantId   String
   productVariant     ProductVariant  @relation(fields: [productVariantId], references: [id], onDelete: Restrict)
+  customizationTemplateId String?
+  customizationTemplate ProductCustomizationTemplate? @relation(fields: [customizationTemplateId], references: [id], onDelete: Restrict)
   status             DesignStatus    @default(DRAFT)
   configuration      Json
   previewImageKey    String?
@@ -521,6 +602,7 @@ model Design {
   @@index([customerId, updatedAt])
   @@index([productVariantId, status])
   @@index([ownerKeyHash, status, updatedAt])
+  @@index([customizationTemplateId])
 }
 
 model UploadedAsset {

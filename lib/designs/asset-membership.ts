@@ -1,4 +1,4 @@
-import { parseCanonicalDesign } from "./canonical.ts";
+import { parseAnyCanonicalDesign } from "./canonical.ts";
 
 export type MembershipComparison = {
   expected: string[];
@@ -10,8 +10,8 @@ export type MembershipComparison = {
 };
 
 export function assetIdsFromConfiguration(value: unknown) {
-  const configuration = parseCanonicalDesign(value);
-  const all = [...configuration.views.front.layers, ...configuration.views.back.layers].map((layer) => layer.assetId);
+  const configuration = parseAnyCanonicalDesign(value);
+  const all = configuration.schemaVersion === 1 ? [...configuration.views.front.layers, ...configuration.views.back.layers].map((layer) => layer.assetId) : configuration.surfaces.flatMap((surface) => surface.layers.map((layer) => layer.assetId));
   return { assetIds: [...new Set(all)].sort(), duplicateLayerReferences: all.length - new Set(all).size };
 }
 

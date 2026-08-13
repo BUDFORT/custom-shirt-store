@@ -1,8 +1,15 @@
-export const DESIGN_SCHEMA_VERSION=1;export const PRINT_SCHEMA_VERSION=1;export const MAX_DESIGN_LAYERS=10;export const MAX_ARTWORK_BYTES=10*1024*1024;
+export const DESIGN_SCHEMA_VERSION=1;export const DESIGN_SCHEMA_VERSION_V2=2;export const PRINT_SCHEMA_VERSION=1;export const MAX_DESIGN_LAYERS=10;export const MAX_ARTWORK_BYTES=10*1024*1024;
 export type DesignView="front"|"back";
 export type DesignLayerInput={assetId:string;x:number;y:number;width:number;height:number};
+export type ProductFamily="APPAREL"|"PRINTED_PACKAGING"|"BANNER"|"STICKER"|"DTF_TRANSFER";
 export type SaveDesignInput={productId:string;variantId:string;views:Record<DesignView,{layers:DesignLayerInput[]}>};
+export type DesignSurfaceInput={printAreaKey:string;layers:DesignLayerInput[]};
+export type SaveDesignV2Input={productId:string;variantId:string;templateId:string;templateVersion:number;productFamily:ProductFamily;surfaces:DesignSurfaceInput[]};
 export type CanonicalDesignLayer={type:"artwork";assetId:string;xBps:number;yBps:number;widthBps:number;heightBps:number};
 export type CanonicalDesignConfiguration={schemaVersion:1;printSchemaVersion:1;views:Record<DesignView,{printArea:{id:string;widthUnits:number;heightUnits:number};layers:CanonicalDesignLayer[]}>};
-export type ValidatedDesign={id:string;productId:string;productVariantId:string;version:number;status:"READY"|"LOCKED";configuration:CanonicalDesignConfiguration;designHash:string;assets:Array<{id:string;fileName:string;contentType:string;sha256:string}>};
+export type CanonicalDesignConfigurationV2={schemaVersion:2;printSchemaVersion:1;templateId:string;templateVersion:number;productFamily:ProductFamily;surfaces:Array<{printAreaKey:string;layers:CanonicalDesignLayer[]}>};
+export type AnyCanonicalDesignConfiguration=CanonicalDesignConfiguration|CanonicalDesignConfigurationV2;
+export type CustomizationPrintAreaDefinition={id:string;printAreaKey:string;displayName:string;surfaceKey:string;physicalWidthMm:number;physicalHeightMm:number;normalizedBounds:unknown;safeZone:unknown|null;bleedZone:unknown|null;allowedLayerTypes:readonly string[];maxArtworkWidthMm:number|null;maxArtworkHeightMm:number|null;outputRequirements:unknown|null;sortOrder:number};
+export type CustomizationTemplateDefinition={id:string;templateKey:string;version:number;productFamily:ProductFamily;displayName:string;physicalWidthMm:number;physicalHeightMm:number;orientation:"PORTRAIT"|"LANDSCAPE"|"SQUARE";decorationMethod:string;outputMetadata:unknown|null;customerMockups:unknown|null;printAreas:readonly CustomizationPrintAreaDefinition[]};
+export type ValidatedDesign={id:string;productId:string;productVariantId:string;version:number;status:"READY"|"LOCKED";configuration:AnyCanonicalDesignConfiguration;designHash:string;assets:Array<{id:string;fileName:string;contentType:string;sha256:string}>};
 export type DesignSummaryDto={id:string;version:number;views:DesignView[]};
