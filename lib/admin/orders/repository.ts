@@ -7,7 +7,17 @@ import type { AdminOrderDetailDto, AdminOrderListDto, AdminOrderQuery } from "./
 const mask = (value: string | null) => value ? `${value.slice(0, 8)}…${value.slice(-4)}` : null;
 const listSelect = { id:true, orderNumber:true, createdAt:true, placedAt:true, email:true, customerName:true, status:true, fulfillmentStatus:true, totalCents:true, currency:true, version:true, _count:{select:{items:true}} } as const;
 const addressSelect = { recipient:true, line1:true, line2:true, city:true, region:true, postalCode:true, countryCode:true } as const;
-const detailSelect = { orderNumber:true, createdAt:true, updatedAt:true, placedAt:true, email:true, customerName:true, customerPhone:true, status:true, fulfillmentStatus:true, fulfillmentUpdatedAt:true, version:true, currency:true, subtotalCents:true, discountCents:true, shippingCents:true, taxCents:true, totalCents:true, stripeCheckoutSessionId:true, stripePaymentIntentId:true, shippingAddress:{select:addressSelect}, billingAddress:{select:addressSelect}, items:{select:{id:true,skuSnapshot:true,productNameSnapshot:true,variantDescriptionSnapshot:true,unitPriceCents:true,quantity:true,lineTotalCents:true},orderBy:{createdAt:"asc" as const}}, paymentEvent:{select:{eventType:true,processedAt:true}}, fulfillmentEvents:{select:{fromStatus:true,toStatus:true,actorSubject:true,orderVersion:true,createdAt:true},orderBy:{createdAt:"asc" as const}} } as const;
+const detailSelect = {
+  orderNumber:true, createdAt:true, updatedAt:true, placedAt:true, email:true, customerName:true, customerPhone:true,
+  status:true, fulfillmentStatus:true, fulfillmentUpdatedAt:true, version:true, currency:true, subtotalCents:true,
+  discountCents:true, shippingCents:true, shippingPolicyVersion:true, shippingServiceId:true, shippingServiceName:true,
+  merchandiseSubtotalAfterDiscountCents:true, shippingDestinationCountryCode:true, shippingDestinationRegion:true,
+  taxCents:true, totalCents:true, stripeCheckoutSessionId:true, stripePaymentIntentId:true,
+  shippingAddress:{select:addressSelect}, billingAddress:{select:addressSelect},
+  items:{select:{id:true,skuSnapshot:true,productNameSnapshot:true,variantDescriptionSnapshot:true,unitPriceCents:true,quantity:true,lineTotalCents:true},orderBy:{createdAt:"asc" as const}},
+  paymentEvent:{select:{eventType:true,processedAt:true}},
+  fulfillmentEvents:{select:{fromStatus:true,toStatus:true,actorSubject:true,orderVersion:true,createdAt:true},orderBy:{createdAt:"asc" as const}},
+} as const;
 
 function whereFor(query: AdminOrderQuery): Prisma.OrderWhereInput {
   const where: Prisma.OrderWhereInput = { paymentEvent:{isNot:null} };
@@ -32,7 +42,19 @@ export const adminOrdersRepository = {
   async detail(orderId: string): Promise<AdminOrderDetailDto | null> {
     const row = await prisma.order.findFirst({where:{id:orderId,paymentEvent:{isNot:null}},select:detailSelect});
     if (!row) return null;
-    return Object.freeze({orderNumber:row.orderNumber,createdAt:row.createdAt.toISOString(),updatedAt:row.updatedAt.toISOString(),placedAt:row.placedAt?.toISOString()??null,customer:{name:row.customerName,email:row.email,phone:row.customerPhone},paymentStatus:row.status,fulfillmentStatus:row.fulfillmentStatus,fulfillmentUpdatedAt:row.fulfillmentUpdatedAt.toISOString(),version:row.version,currency:row.currency,totals:{subtotalCents:row.subtotalCents,discountCents:row.discountCents,shippingCents:row.shippingCents,taxCents:row.taxCents,totalCents:row.totalCents},shippingAddress:Object.freeze({...row.shippingAddress}),billingAddress:row.billingAddress?Object.freeze({...row.billingAddress}):null,items:row.items.map((item)=>Object.freeze({id:item.id,sku:item.skuSnapshot,productName:item.productNameSnapshot,variantDescription:item.variantDescriptionSnapshot,unitPriceCents:item.unitPriceCents,quantity:item.quantity,lineTotalCents:item.lineTotalCents})),stripe:{checkoutSessionIdMasked:mask(row.stripeCheckoutSessionId),paymentIntentIdMasked:mask(row.stripePaymentIntentId)},paymentVerification:row.paymentEvent?.processedAt?Object.freeze({eventType:row.paymentEvent.eventType,processedAt:row.paymentEvent.processedAt.toISOString()}):null,fulfillmentEvents:row.fulfillmentEvents.map((event)=>Object.freeze({fromStatus:event.fromStatus,toStatus:event.toStatus,actor:`${event.actorSubject.slice(0,8)}…`,orderVersion:event.orderVersion,createdAt:event.createdAt.toISOString()}))});
-  }
+    return Object.freeze({
+      orderNumber:row.orderNumber, createdAt:row.createdAt.toISOString(), updatedAt:row.updatedAt.toISOString(), placedAt:row.placedAt?.toISOString()??null,
+      customer:{name:row.customerName,email:row.email,phone:row.customerPhone}, paymentStatus:row.status, fulfillmentStatus:row.fulfillmentStatus,
+      fulfillmentUpdatedAt:row.fulfillmentUpdatedAt.toISOString(), version:row.version, currency:row.currency,
+      totals:{subtotalCents:row.subtotalCents,discountCents:row.discountCents,shippingCents:row.shippingCents,taxCents:row.taxCents,totalCents:row.totalCents},
+      shipping:{policyVersion:row.shippingPolicyVersion,serviceId:row.shippingServiceId,serviceName:row.shippingServiceName,merchandiseSubtotalAfterDiscountCents:row.merchandiseSubtotalAfterDiscountCents,destinationCountryCode:row.shippingDestinationCountryCode,destinationRegion:row.shippingDestinationRegion},
+      shippingAddress:Object.freeze({...row.shippingAddress}), billingAddress:row.billingAddress?Object.freeze({...row.billingAddress}):null,
+      items:row.items.map((item)=>Object.freeze({id:item.id,sku:item.skuSnapshot,productName:item.productNameSnapshot,variantDescription:item.variantDescriptionSnapshot,unitPriceCents:item.unitPriceCents,quantity:item.quantity,lineTotalCents:item.lineTotalCents})),
+      stripe:{checkoutSessionIdMasked:mask(row.stripeCheckoutSessionId),paymentIntentIdMasked:mask(row.stripePaymentIntentId)},
+      paymentVerification:row.paymentEvent?.processedAt?Object.freeze({eventType:row.paymentEvent.eventType,processedAt:row.paymentEvent.processedAt.toISOString()}):null,
+      fulfillmentEvents:row.fulfillmentEvents.map((event)=>Object.freeze({fromStatus:event.fromStatus,toStatus:event.toStatus,actor:`${event.actorSubject.slice(0,8)}…`,orderVersion:event.orderVersion,createdAt:event.createdAt.toISOString()})),
+    });
+  },
 };
+
 export const adminOrderSelections = { listSelect, detailSelect };

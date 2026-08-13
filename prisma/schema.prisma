@@ -93,6 +93,11 @@ enum ProductImageRole {
   DETAIL
 }
 
+enum ProductShippingClass {
+  APPAREL
+  UNSUPPORTED
+}
+
 enum CheckoutIntentStatus {
   CREATED
   SESSION_CREATED
@@ -176,6 +181,7 @@ model Product {
   accent                String
   status                ProductStatus    @default(DRAFT)
   customizationEligible Boolean          @default(false)
+  shippingClass         ProductShippingClass @default(UNSUPPORTED)
   variants              ProductVariant[]
   images                ProductImage[]
   designs               Design[]
@@ -289,6 +295,12 @@ model Order {
   subtotalCents           Int
   discountCents           Int                     @default(0)
   shippingCents           Int                     @default(0)
+  shippingPolicyVersion   String?
+  shippingServiceId       String?
+  shippingServiceName     String?
+  merchandiseSubtotalAfterDiscountCents Int?
+  shippingDestinationCountryCode String?
+  shippingDestinationRegion String?
   taxCents                Int                     @default(0)
   totalCents              Int
   shippingAddressId       String

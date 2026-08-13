@@ -6,6 +6,7 @@ import { createOrderDraft } from "./order-draft.ts";
 import { createCheckoutSession } from "./session.ts";
 import type { CheckoutProviderRegistry } from "./pricing/contracts.ts";
 import type { CheckoutAddressDto, CheckoutSessionDto, PrepareCheckoutRequest } from "./types.ts";
+import { normalizeShippingDestination } from "../shipping/v1-policy.ts";
 
 export type CheckoutFoundationDependencies = {
   enabled: () => boolean;
@@ -21,10 +22,11 @@ export function createCheckoutFoundationService(dependencies: CheckoutFoundation
     const registry = dependencies.registry();
     const validated = await dependencies.validateCart(input.cart.items,context);
     if (validated.corrections.length) throw new CheckoutError("CART_CORRECTIONS_REQUIRED", "Review cart updates before trying checkout again.", 409, validated.corrections);
-    const billingAddress: CheckoutAddressDto = input.billingAddress.sameAsShipping ? { ...input.shippingAddress } : { ...input.billingAddress.address };
-    const pricing = await calculatePricing({ registry, customer: input.customer, shippingAddress: input.shippingAddress, billingAddress, items: validated.items, discountCodes: input.discountCodes, requestedShippingServiceId: input.shippingSelection?.serviceId });
+    const shippingAddress=normalizeShippingDestination(input.shippingAddress);
+    const billingAddress: CheckoutAddressDto = input.billingAddress.sameAsShipping ? { ...shippingAddress } : { ...input.billingAddress.address };
+    const pricing = await calculatePricing({ registry, customer: input.customer, shippingAddress, billingAddress, items: validated.items, discountCodes: input.discountCodes, requestedShippingServiceId: input.shippingSelection?.serviceId });
     const current = now();
-    const draft = createOrderDraft({ customer: input.customer, shippingAddress: input.shippingAddress, billingAddress, items: validated.items, pricing, validatedAt: validated.validatedAt, now: current });
+    const draft = createOrderDraft({ customer: input.customer, shippingAddress, billingAddress, items: validated.items, pricing, validatedAt: validated.validatedAt, now: current });
     return createCheckoutSession({ registry, draft, validatedAt: validated.validatedAt, now: current });
   } };
 }
