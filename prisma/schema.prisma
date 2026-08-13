@@ -251,8 +251,8 @@ model ProductCustomizationTemplate {
   version            Int
   productFamily      ProductFamily
   displayName        String
-  physicalWidthMm    Int
-  physicalHeightMm   Int
+  physicalWidthMm    Decimal @db.Decimal(10, 3)
+  physicalHeightMm   Decimal @db.Decimal(10, 3)
   orientation        CustomizationOrientation
   decorationMethod   String
   outputMetadata     Json?
@@ -274,8 +274,8 @@ model CustomizationPrintArea {
   printAreaKey         String
   displayName          String
   surfaceKey           String
-  physicalWidthMm      Int
-  physicalHeightMm     Int
+  physicalWidthMm      Decimal @db.Decimal(10, 3)
+  physicalHeightMm     Decimal @db.Decimal(10, 3)
   normalizedBounds     Json
   safeZone             Json?
   bleedZone            Json?

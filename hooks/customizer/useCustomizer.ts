@@ -15,7 +15,7 @@ function imageRatio(file: File) {
   });
 }
 
-function blank(context: LocalCustomizerDraftContext) { return createDesignState(context.productHandle, context.selectedColor, context.selectedSize); }
+function blank(context: LocalCustomizerDraftContext) { return createDesignState(context.productHandle, context.selectedColor, context.selectedSize,{id:context.templateId,version:context.templateVersion,productFamily:context.productFamily as DesignState["productFamily"],printAreas:context.printAreaKeys.map((printAreaKey)=>({printAreaKey}))}); }
 
 export function useCustomizer(context: LocalCustomizerDraftContext, requestedLocalDraftId?: string) {
   const [activeDraftId, setActiveDraftId] = useState<LocalCustomizerDraftId>(() => isLocalCustomizerDraftId(requestedLocalDraftId) ? requestedLocalDraftId : createLocalCustomizerDraftId());
@@ -60,7 +60,7 @@ export function useCustomizer(context: LocalCustomizerDraftContext, requestedLoc
       setHydrated(false);
       setMessage("");
       setState(next);
-      for (const layer of [...next.placements.front.layers, ...next.placements.back.layers]) {
+      for (const layer of Object.values(next.placements).flatMap((placement)=>placement.layers)) {
         try {
           const blob = await loadArtworkAsset(layer.assetId);
           if (!blob || !active || generation.current !== currentGeneration) continue;

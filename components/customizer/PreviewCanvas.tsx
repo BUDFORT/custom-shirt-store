@@ -1,19 +1,50 @@
 "use client";
-import { useRef } from "react";
+
 import Image from "next/image";
-import { ProductVisual } from "@/components/ProductVisual";
-import type { CatalogImage } from "@/lib/catalog/types";
-import type { ArtworkLayer,DesignView,LayerTransform } from "@/lib/customizer/types";
+import { useRef } from "react";
 
-type Interaction={kind:"move"|"resize";pointerId:number;startX:number;startY:number;layer:ArtworkLayer};
-type Product={name:string;art:string;accent:string;category:{name:string}};
+import type { ArtworkLayer, DesignView, LayerTransform } from "@/lib/customizer/types";
 
-export function PreviewCanvas({product,image,view,layers,assetUrls,onTransform}:{product:Product;image:CatalogImage|null;view:DesignView;layers:readonly ArtworkLayer[];assetUrls:Record<string,string>;onTransform:(view:DesignView,id:string,value:LayerTransform)=>void}){
-  const boundary=useRef<HTMLDivElement>(null);const interaction=useRef<Interaction|null>(null);
-  function start(event:React.PointerEvent,kind:Interaction["kind"],layer:ArtworkLayer){event.preventDefault();event.stopPropagation();event.currentTarget.setPointerCapture(event.pointerId);interaction.current={kind,pointerId:event.pointerId,startX:event.clientX,startY:event.clientY,layer};}
-  function move(event:React.PointerEvent){const active=interaction.current;const rect=boundary.current?.getBoundingClientRect();if(!active||!rect||event.pointerId!==active.pointerId)return;const dx=(event.clientX-active.startX)/rect.width*100;const dy=(event.clientY-active.startY)/rect.height*100;if(active.kind==="move")onTransform(view,active.layer.id,{...active.layer,x:active.layer.x+dx,y:active.layer.y+dy});else{const delta=Math.abs(dx)>Math.abs(dy)?dx:dy*active.layer.aspectRatio;const width=Math.max(8,Math.min(100-active.layer.x,active.layer.width+delta));const height=Math.max(8,Math.min(100-active.layer.y,width/active.layer.aspectRatio));onTransform(view,active.layer.id,{...active.layer,width:height*active.layer.aspectRatio,height});}}
-  function stop(event:React.PointerEvent){if(interaction.current?.pointerId===event.pointerId)interaction.current=null;}
-  function keyMove(event:React.KeyboardEvent,layer:ArtworkLayer){const amount=event.shiftKey?5:1;const delta:Record<string,[number,number]>={ArrowLeft:[-amount,0],ArrowRight:[amount,0],ArrowUp:[0,-amount],ArrowDown:[0,amount]};const value=delta[event.key];if(!value)return;event.preventDefault();onTransform(view,layer.id,{...layer,x:layer.x+value[0],y:layer.y+value[1]});}
-  function keyResize(event:React.KeyboardEvent,layer:ArtworkLayer){if(!["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(event.key))return;event.preventDefault();const change=(event.key==="ArrowLeft"||event.key==="ArrowDown"?-1:1)*(event.shiftKey?5:1);const width=Math.max(8,Math.min(100-layer.x,layer.width+change));const height=Math.max(8,Math.min(100-layer.y,width/layer.aspectRatio));onTransform(view,layer.id,{...layer,width:height*layer.aspectRatio,height});}
-  return <section className="customizer-preview" aria-labelledby="preview-heading"><div className="preview-label"><div><p className="eyebrow">Product preview</p><h2 id="preview-heading">{view} placement</h2></div><span>Drag or use arrow keys</span></div><div className="customizer-preview-stage"><ProductVisual product={product} view={view} image={image} decorative/><div className="customizer-print-boundary" ref={boundary} aria-label={`${view} chest printable region`}>{layers.map((layer)=>assetUrls[layer.assetId]&&<div className="customizer-artwork" key={layer.id} style={{left:`${layer.x}%`,top:`${layer.y}%`,width:`${layer.width}%`,height:`${layer.height}%`}}><button type="button" className="customizer-artwork-move" aria-label={`Move ${layer.name}. Use arrow keys for precise positioning.`} onPointerDown={(event)=>start(event,"move",layer)} onPointerMove={move} onPointerUp={stop} onPointerCancel={stop} onKeyDown={(event)=>keyMove(event,layer)}><Image src={assetUrls[layer.assetId]} alt={`${layer.name} artwork preview`} fill unoptimized sizes="240px"/></button><button type="button" className="customizer-resize-handle" aria-label={`Resize ${layer.name}. Use arrow keys to resize proportionally.`} onPointerDown={(event)=>start(event,"resize",layer)} onPointerMove={move} onPointerUp={stop} onPointerCancel={stop} onKeyDown={(event)=>keyResize(event,layer)}/></div>)}</div></div><p className="preview-note">The dashed box is the printable region. Artwork stays inside this boundary.</p></section>;
+type PreviewCanvasProps = {
+  product: { name: string; accent: string };
+  image: unknown;
+  view: DesignView;
+  label: string;
+  layers: readonly ArtworkLayer[];
+  assetUrls: Record<string, string>;
+  mode: "edit" | "preview";
+  aspectRatio: number;
+  transparent?: boolean;
+  onTransform: (view: DesignView, layerId: string, transform: LayerTransform) => void;
+};
+
+const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
+
+export function PreviewCanvas({ product, view, label, layers, assetUrls, mode, aspectRatio, transparent = false, onTransform }: PreviewCanvasProps) {
+  const boundary = useRef<HTMLDivElement>(null);
+  function moveLayer(layer: ArtworkLayer, clientX: number, clientY: number) {
+    if (mode !== "edit") return;
+    const rect = boundary.current?.getBoundingClientRect();
+    if (!rect) return;
+    onTransform(view, layer.id, {
+      x: clamp(((clientX - rect.left) / rect.width) * 100 - layer.width / 2, 0, 100 - layer.width),
+      y: clamp(((clientY - rect.top) / rect.height) * 100 - layer.height / 2, 0, 100 - layer.height),
+      width: layer.width,
+      height: layer.height,
+    });
+  }
+  return <section className={`customizer-preview ${transparent ? "customizer-preview-clean" : ""}`} aria-label={`${label} preview`}>
+    <div className="customizer-preview-stage" style={{ "--print-aspect": String(aspectRatio) } as React.CSSProperties}>
+      {!transparent ? <div className="product-visual" style={{ background: product.accent }} aria-label={`${product.name} preview`} /> : null}
+      <div ref={boundary} className="customizer-print-boundary" aria-label={`Printable ${label} area`}>
+        {layers.map((layer) => {
+          const previewUrl = assetUrls[layer.assetId];
+          if (!previewUrl) return null;
+          return <button key={layer.id} className="customizer-artwork-move" type="button" disabled={mode !== "edit"} aria-label={`Move ${layer.name} in ${label}`} style={{ left: `${layer.x}%`, top: `${layer.y}%`, width: `${layer.width}%`, height: `${layer.height}%` }} onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); moveLayer(layer, event.clientX, event.clientY); }} onPointerMove={(event) => { if (event.currentTarget.hasPointerCapture(event.pointerId)) moveLayer(layer, event.clientX, event.clientY); }} onKeyDown={(event) => { const delta = event.shiftKey ? 5 : 2; const changes: Record<string, [number, number]> = { ArrowLeft: [-delta, 0], ArrowRight: [delta, 0], ArrowUp: [0, -delta], ArrowDown: [0, delta] }; const change = changes[event.key]; if (change) { event.preventDefault(); onTransform(view, layer.id, { x: clamp(layer.x + change[0], 0, 100 - layer.width), y: clamp(layer.y + change[1], 0, 100 - layer.height), width: layer.width, height: layer.height }); } }}><Image src={previewUrl} alt={layer.name} fill unoptimized /></button>;
+        })}
+        {layers.length === 0 ? <p className="customizer-preview-empty">Upload artwork to place it inside this print boundary.</p> : null}
+      </div>
+    </div>
+    <p className="customizer-preview-caption">{transparent ? "Transparent DTF transfer workspace" : "Garment preview"} · {label}</p>
+  </section>;
 }

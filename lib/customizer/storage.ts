@@ -9,7 +9,7 @@ const LOCAL_DRAFT_ID = /^local_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-
 
 /** Browser-only editing identity. This is deliberately not a persisted server Design.id. */
 export type LocalCustomizerDraftId = string & { readonly __localCustomizerDraftId: unique symbol };
-export type LocalCustomizerDraftContext = Readonly<{ productId: string; variantId: string; productHandle: string; selectedColor: string; selectedSize: string }>;
+export type LocalCustomizerDraftContext = Readonly<{ productId: string; variantId: string; productHandle: string; selectedColor: string; selectedSize: string; templateId:string;templateVersion:number;productFamily:DesignState["productFamily"];printAreaKeys:readonly string[] }>;
 type StoredDraft = Readonly<{ schemaVersion: 2; context: LocalCustomizerDraftContext; state: DesignState }>;
 export type StoredDraftResult = Readonly<{ kind: "missing" | "invalid" | "context-mismatch" }> | Readonly<{ kind: "found"; state: DesignState }>;
 
@@ -22,7 +22,7 @@ export function isLocalCustomizerDraftId(value: string | undefined): value is Lo
 }
 
 export const designStorageKey = (draftId: LocalCustomizerDraftId) => `threadform.customizer.v2.${encodeURIComponent(draftId)}`;
-export const sameDraftContext = (left: LocalCustomizerDraftContext, right: LocalCustomizerDraftContext) => left.productId === right.productId && left.variantId === right.variantId && left.productHandle === right.productHandle && left.selectedColor === right.selectedColor && left.selectedSize === right.selectedSize;
+export const sameDraftContext = (left: LocalCustomizerDraftContext, right: LocalCustomizerDraftContext) => left.productId === right.productId && left.variantId === right.variantId && left.productHandle === right.productHandle && left.selectedColor === right.selectedColor && left.selectedSize === right.selectedSize && left.templateId===right.templateId&&left.templateVersion===right.templateVersion&&left.productFamily===right.productFamily&&JSON.stringify(left.printAreaKeys)===JSON.stringify(right.printAreaKeys);
 export const shouldApplyDraftOperation = (activeDraftId: LocalCustomizerDraftId, operationDraftId: LocalCustomizerDraftId) => activeDraftId === operationDraftId;
 
 function database(): Promise<IDBDatabase> {
