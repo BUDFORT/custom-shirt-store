@@ -11,7 +11,7 @@ export type MembershipComparison = {
 
 export function assetIdsFromConfiguration(value: unknown) {
   const configuration = parseAnyCanonicalDesign(value);
-  const all = configuration.schemaVersion === 1 ? [...configuration.views.front.layers, ...configuration.views.back.layers].map((layer) => layer.assetId) : configuration.surfaces.flatMap((surface) => surface.layers.map((layer) => layer.assetId));
+  const all = configuration.schemaVersion === 1 ? [...configuration.views.front.layers, ...configuration.views.back.layers].filter((layer)=>layer.type==="artwork").map((layer) => layer.assetId) : configuration.surfaces.flatMap((surface) => surface.layers.filter((layer)=>layer.type==="artwork").map((layer) => layer.assetId));
   return { assetIds: [...new Set(all)].sort(), duplicateLayerReferences: all.length - new Set(all).size };
 }
 

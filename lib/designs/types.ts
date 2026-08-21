@@ -1,11 +1,12 @@
 export const DESIGN_SCHEMA_VERSION=1;export const DESIGN_SCHEMA_VERSION_V2=2;export const PRINT_SCHEMA_VERSION=1;export const MAX_DESIGN_LAYERS=10;export const MAX_ARTWORK_BYTES=10*1024*1024;
 export type DesignView="front"|"back";
-export type DesignLayerInput={assetId:string;x:number;y:number;width:number;height:number};
+export type DesignLayerInput={type?:"artwork";assetId:string;x:number;y:number;width:number;height:number;rotationDeg?:number;name?:string;visible?:boolean};
+export type TextLayerInput={type:"text";text:string;fontId:"inter"|"space-grotesk"|"playfair-display";fontSize:number;color:string;textAlign:"left"|"center"|"right";x:number;y:number;width:number;height:number;rotationDeg?:number;name?:string;visible?:boolean};
 export type ProductFamily="APPAREL"|"PRINTED_PACKAGING"|"BANNER"|"STICKER"|"DTF_TRANSFER";
 export type SaveDesignInput={productId:string;variantId:string;views:Record<DesignView,{layers:DesignLayerInput[]}>};
-export type DesignSurfaceInput={printAreaKey:string;layers:DesignLayerInput[]};
+export type DesignSurfaceInput={printAreaKey:string;layers:(DesignLayerInput|TextLayerInput)[]};
 export type SaveDesignV2Input={productId:string;variantId:string;templateId:string;templateVersion:number;productFamily:ProductFamily;surfaces:DesignSurfaceInput[]};
-export type CanonicalDesignLayer={type:"artwork";assetId:string;xBps:number;yBps:number;widthBps:number;heightBps:number};
+export type CanonicalDesignLayer={type:"artwork";assetId:string;xBps:number;yBps:number;widthBps:number;heightBps:number;rotationBps?:number;name?:string;visible?:boolean}|{type:"text";text:string;fontId:"inter"|"space-grotesk"|"playfair-display";fontSize:number;color:string;textAlign:"left"|"center"|"right";xBps:number;yBps:number;widthBps:number;heightBps:number;rotationBps?:number;name?:string;visible?:boolean};
 export type CanonicalDesignConfiguration={schemaVersion:1;printSchemaVersion:1;views:Record<DesignView,{printArea:{id:string;widthUnits:number;heightUnits:number};layers:CanonicalDesignLayer[]}>};
 export type CanonicalDesignConfigurationV2={schemaVersion:2;printSchemaVersion:1;templateId:string;templateVersion:number;productFamily:ProductFamily;surfaces:Array<{printAreaKey:string;layers:CanonicalDesignLayer[]}>};
 export type AnyCanonicalDesignConfiguration=CanonicalDesignConfiguration|CanonicalDesignConfigurationV2;

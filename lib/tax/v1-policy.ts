@@ -1,0 +1,19 @@
+import "server-only";
+import { CheckoutError } from "../checkout/errors.ts";
+import type { CheckoutAddressDto, CheckoutCartItemDto, ProductTaxClassDto } from "../checkout/types.ts";
+import { checkedAdd, checkedMultiply } from "../checkout/pricing/money.ts";
+
+export const TAX_V1_POLICY_VERSION="tax-v1",TAX_V1_PROVIDER="stripe-tax";
+export type SupportedTaxClass=Exclude<ProductTaxClassDto,"UNSUPPORTED">;
+const taxCodes:Record<SupportedTaxClass,string>={APPAREL:"txcd_30011000",PRINTED_STICKER:"txcd_20090028",PRINTED_PACKAGING:"txcd_20090028",DTF_TRANSFER:"txcd_20090028"};
+export type TaxV1Line=Readonly<{productId:string;variantId:string;taxClass:SupportedTaxClass;stripeTaxCode:string;quantity:number;unitPriceCents:number;lineSubtotalCents:number}>;
+export type PendingStripeTaxSnapshot=Readonly<{policyVersion:"tax-v1";provider:"stripe-tax";status:"PENDING_STRIPE_CALCULATION";destination:{countryCode:"US";region:string;postalCode:string};merchandiseSubtotalCents:number;discountCents:number;shippingCents:number;lines:TaxV1Line[]}>;
+export type VerifiedStripeTaxSnapshot=Readonly<{policyVersion:"tax-v1";provider:"stripe-tax";status:"CALCULATED";destination:{countryCode:"US";region:string;postalCode:string};merchandiseSubtotalCents:number;discountCents:number;shippingCents:number;totalTaxCents:number;shippingTaxCents:number;providerResultIdentity:string;verifiedAt:string;lines:Array<TaxV1Line&{taxCents:number}>}>;
+type Environment=Readonly<Record<string,string|undefined>>;
+export function taxV1Enabled(env:Environment=process.env){const value=env.TAX_V1??"disabled";if(value!=="enabled"&&value!=="disabled")throw new CheckoutError("CONFIGURATION_ERROR","Tax configuration is unavailable.",503);return value==="enabled";}
+/**
+ * Enabling TAX_V1 alone is deliberately insufficient. Stripe Tax must have a
+ * reviewed registration and origin before this payment-capable path can run.
+ */
+export function requireTaxV1PaymentReadiness(env:Environment=process.env){if(!taxV1Enabled(env)||env.CHECKOUT_PRICING_MODE!=="production"||env.TAX_V1_PROVIDER!==TAX_V1_PROVIDER||env.TAX_V1_STRIPE_REGISTRATIONS!=="verified"||env.TAX_V1_STRIPE_ORIGIN!=="verified")throw new CheckoutError("PROVIDER_UNAVAILABLE","Tax calculation is temporarily unavailable.",503);return true as const;}
+export function buildPendingStripeTaxSnapshot(input:{items:CheckoutCartItemDto[];shippingAddress:CheckoutAddressDto;merchandiseSubtotalCents:number;discountCents:number;shippingCents:number}):PendingStripeTaxSnapshot{if(input.shippingAddress.countryCode!=="US")throw new CheckoutError("ADDRESS_UNSUPPORTED","Tax is available only for supported U.S. destinations.",422);const lines:TaxV1Line[]=input.items.map((item)=>{const taxClass=item.taxClass;if(!taxClass||taxClass==="UNSUPPORTED"||!(taxClass in taxCodes))throw new CheckoutError("PROVIDER_UNAVAILABLE","Tax is unavailable for one or more items in this cart.",503);const lineSubtotalCents=checkedMultiply(item.unitPrice.amountCents,item.quantity);if(lineSubtotalCents!==item.lineSubtotal.amountCents)throw new CheckoutError("PROVIDER_UNAVAILABLE","Tax pricing is inconsistent.",503);return Object.freeze({productId:item.productId,variantId:item.variantId,taxClass,stripeTaxCode:taxCodes[taxClass],quantity:item.quantity,unitPriceCents:item.unitPrice.amountCents,lineSubtotalCents});});if(checkedAdd(...lines.map((line)=>line.lineSubtotalCents))!==input.merchandiseSubtotalCents)throw new CheckoutError("PROVIDER_UNAVAILABLE","Tax pricing is inconsistent.",503);return Object.freeze({policyVersion:TAX_V1_POLICY_VERSION,provider:TAX_V1_PROVIDER,status:"PENDING_STRIPE_CALCULATION",destination:{countryCode:"US" as const,region:input.shippingAddress.region,postalCode:input.shippingAddress.postalCode},merchandiseSubtotalCents:input.merchandiseSubtotalCents,discountCents:input.discountCents,shippingCents:input.shippingCents,lines});}

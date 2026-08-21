@@ -1,6 +1,6 @@
 import "dotenv/config";
 import { PrismaPg } from "@prisma/adapter-pg";
-import { PrismaClient, ProductStatus, ProductShippingClass, ProductTaxClass, VariantStatus } from "../lib/generated/prisma/client";
+import { PrismaClient, ProductStatus, ProductShippingClass, ProductTaxClass, VariantStatus } from "../lib/generated/prisma/client.ts";
 import { products } from "../lib/products.ts";
 
 const connectionString = process.env.DATABASE_URL;

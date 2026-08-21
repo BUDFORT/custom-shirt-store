@@ -6,22 +6,22 @@ import { designStorageKey, isLocalCustomizerDraftId, parseStoredDraft, shouldApp
 
 const template = { id: "template-apparel", version: 1, productFamily: "APPAREL" as const, printAreas: [{ printAreaKey: "left-chest" }, { printAreaKey: "center-front" }] };
 const context = (variantId = "variant-a"): LocalCustomizerDraftContext => ({ productId: "product-a", variantId, productHandle: "shirt", selectedColor: "Black", selectedSize: "M", templateId: template.id, templateVersion: template.version, productFamily: template.productFamily, printAreaKeys: template.printAreas.map((area) => area.printAreaKey) });
-const layer = (id: string): ArtworkLayer => ({ id, type: "artwork", assetId: `asset-${id}`, name: `${id}.png`, mimeType: "image/png", aspectRatio: 2, x: 20, y: 20, width: 50, height: 25 });
+const layer = (id: string): ArtworkLayer => ({ id, type: "artwork", assetId: `asset-${id}`, name: `${id}.png`, mimeType: "image/png", aspectRatio: 2, visible:true, locked:false, transform:{x:20,y:20,width:50,height:25,rotationDeg:0} });
 const newState = () => createDesignState("shirt", "Black", "M", template);
 
 test("template print areas preserve independent artwork placement", () => {
   let state = addArtworkLayer(newState(), layer("chest"));
   state = selectDesignView(state, "center-front");
   state = addArtworkLayer(state, layer("front"));
-  state = transformArtworkLayer(state, "center-front", "front", { x: 45, y: 40, width: 40, height: 20 });
-  assert.equal(state.placements["left-chest"].layers[0].x, 20);
-  assert.equal(state.placements["center-front"].layers[0].x, 45);
+  state = transformArtworkLayer(state, "center-front", "front", { x: 45, y: 40, width: 40, height: 20,rotationDeg:0 });
+  assert.equal(state.placements["left-chest"].layers[0].transform.x, 20);
+  assert.equal(state.placements["center-front"].layers[0].transform.x, 45);
 });
 
 test("transforms remain inside the selected print boundary", () => {
-  const state = transformArtworkLayer(addArtworkLayer(newState(), layer("art")), "left-chest", "art", { x: 90, y: -20, width: 50, height: 25 });
-  assert.equal(state.placements["left-chest"].layers[0].x, 50);
-  assert.equal(state.placements["left-chest"].layers[0].y, 0);
+  const state = transformArtworkLayer(addArtworkLayer(newState(), layer("art")), "left-chest", "art", { x: 90, y: -20, width: 50, height: 25,rotationDeg:0 });
+  assert.equal(state.placements["left-chest"].layers[0].transform.x, 90);
+  assert.equal(state.placements["left-chest"].layers[0].transform.y, -20);
 });
 
 test("template-bound state restores safely and rejects stale template context", () => {

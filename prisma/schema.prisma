@@ -417,6 +417,55 @@ model AdminSession {
   @@index([expiresAt, revokedAt])
 }
 
+model AdminPermission {
+  id          String               @id @default(cuid())
+  code        String               @unique
+  description String
+  roles       AdminRolePermission[]
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+}
+
+model AdminRolePermission {
+  id           String         @id @default(cuid())
+  role         String
+  permissionId String
+  permission   AdminPermission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+  createdAt    DateTime       @default(now())
+
+  @@unique([role, permissionId])
+  @@index([role])
+}
+
+model AuditEvent {
+  id            String   @id @default(cuid())
+  actorSubject  String
+  action        String
+  resourceType  String
+  resourceId    String?
+  correlationId String?
+  metadata      Json?
+  createdAt     DateTime @default(now())
+
+  @@index([actorSubject, createdAt])
+  @@index([resourceType, resourceId, createdAt])
+  @@index([action, createdAt])
+}
+
+model DomainEvent {
+  id            String   @id @default(cuid())
+  eventKey      String   @unique
+  eventType     String
+  aggregateType String
+  aggregateId   String
+  payload       Json
+  occurredAt    DateTime @default(now())
+  createdAt     DateTime @default(now())
+
+  @@index([eventType, occurredAt])
+  @@index([aggregateType, aggregateId, occurredAt])
+}
+
 model OrderFulfillmentEvent {
   id           String            @id @default(cuid())
   orderId      String

@@ -58,6 +58,7 @@ export function createStripeWebhookGateway(config: () => WebhookConfig) {
         expand: ["data.price.product"],
       })).data;
       if (!lines.length) throw new StripePaymentError("STRIPE_UNAVAILABLE", "Verified Stripe line items are unavailable.", 503);
+      const taxEnabled = session.metadata?.snapshotVersion === "3";
       const items = lines.map((line) => {
         const price = line.price;
         if (!price || price.unit_amount === null || !line.quantity) throw new StripePaymentError("STRIPE_UNAVAILABLE", "Verified Stripe line items are invalid.", 503);
@@ -80,9 +81,23 @@ export function createStripeWebhookGateway(config: () => WebhookConfig) {
       const discount = session.total_details?.amount_discount ?? 0;
       const shipping = session.total_details?.amount_shipping ?? 0;
       const tax = session.total_details?.amount_tax ?? 0;
-      if (session.amount_total === null || session.currency !== "usd" || amountSubtotal !== subtotal || discount !== 0 || tax !== 0 || checkedAdd(subtotal, shipping) !== session.amount_total) {
+      if (session.amount_total === null || session.currency !== "usd" || amountSubtotal !== subtotal || discount !== 0 || (!taxEnabled && tax !== 0) || checkedAdd(checkedAdd(subtotal, shipping), tax) !== session.amount_total) {
         throw new StripePaymentError("PRICING_UNAVAILABLE", "Verified Stripe totals are inconsistent.", 503);
       }
+      const shippingTax = session.shipping_cost?.amount_tax ?? 0;
+      const taxResult = taxEnabled ? {
+        provider: "stripe-tax" as const,
+        providerResultIdentity: session.id,
+        totalTaxCents: tax,
+        shippingTaxCents: shippingTax,
+        lineTaxes: lines.map((line, index) => {
+          const price = line.price;
+          const product = price && typeof price.product !== "string" ? price.product : null;
+          const item = items[index];
+          if (!product || product.deleted || !product.tax_code) throw new StripePaymentError("PRICING_UNAVAILABLE", "Verified Stripe tax details are unavailable.", 503);
+          return { productId: item.productId, variantId: item.variantId, stripeTaxCode: String(product.tax_code), taxCents: line.amount_tax };
+        }),
+      } : undefined;
       const phone = session.customer_details?.phone ?? paymentMethod.billing_details.phone;
       return {
         stripeEventId: event.id,
@@ -97,8 +112,9 @@ export function createStripeWebhookGateway(config: () => WebhookConfig) {
         subtotalCents: subtotal,
         discountCents: 0,
         shippingCents: shipping,
-        taxCents: 0,
+        taxCents: tax,
         totalCents: session.amount_total,
+        ...(taxResult ? { taxResult } : {}),
         paidAt: new Date(event.created * 1000),
         providerCreatedAt: new Date(event.created * 1000),
         intentMetadata:{...(session.metadata?.checkoutIntentId?{checkoutIntentId:session.metadata.checkoutIntentId}:{}),...(session.metadata?.snapshotHash?{snapshotHash:session.metadata.snapshotHash}:{}),...(session.metadata?.snapshotVersion&&Number.isInteger(Number(session.metadata.snapshotVersion))?{snapshotVersion:Number(session.metadata.snapshotVersion)}:{}),...(session.metadata?.correlationId?{correlationId:session.metadata.correlationId}:{})},

@@ -1,0 +1,7 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { fabricToNormalized,normalizedToFabric } from "../lib/customizer/fabric-adapter.ts";
+const close=(actual:number,expected:number)=>assert.ok(Math.abs(actual-expected)<.001,`${actual} != ${expected}`);
+for(const [width,height] of [[300,300],[228.6,254],[609.6,1828.8]])test(`normalized Fabric geometry round trips at ${width}:${height}`,()=>{const source={x:12.5,y:17.25,width:42.5,height:31.25,rotationDeg:33};const pixels=normalizedToFabric(source,width,height),round=fabricToNormalized({...pixels,scaleX:1,scaleY:1},width,height);for(const key of Object.keys(source)as Array<keyof typeof source>)close(round[key],source[key]);});
+test("viewport size and zoom-scale do not alter normalized geometry",()=>{const source={x:25,y:35,width:30,height:20,rotationDeg:90};const a=fabricToNormalized({...normalizedToFabric(source,440,660),scaleX:1,scaleY:1},440,660),b=fabricToNormalized({...normalizedToFabric(source,880,1320),scaleX:1,scaleY:1},880,1320);assert.deepEqual(a,b);});
+test("direct Fabric transforms keep the full normalized layer inside the printable boundary",()=>{const result=fabricToNormalized({left:390,top:390,width:200,height:200,scaleX:1,scaleY:1,angle:-10},440,440);assert.ok(result.x>=0&&result.y>=0);assert.ok(result.x+result.width<=100);assert.ok(result.y+result.height<=100);assert.equal(result.rotationDeg,350);});

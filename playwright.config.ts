@@ -29,6 +29,7 @@ export default defineConfig({
       DATABASE_URL: databaseUrl,
       SITE_URL: `http://127.0.0.1:${port}`,
       NODE_ENV: "development",
+      CUSTOMIZER_E2E_SERVER: "1",
     },
   } : undefined,
 });

@@ -11,6 +11,7 @@
     "test:integration": "node --conditions=react-server --experimental-strip-types --test tests/cart-validation.integration.test.ts",
     "test:admin:integration": "node --conditions=react-server --experimental-strip-types --test tests/admin-orders.integration.test.ts",
     "test:e2e:customized": "playwright test",
+    "e2e:customizer": "node scripts/run-customizer-e2e.mjs",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "prisma:verify-replay": "node scripts/verify-migration-replay.mjs",

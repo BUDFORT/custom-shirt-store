@@ -1,6 +1,12 @@
 export type DesignView=string;
-export type ArtworkLayer=Readonly<{id:string;type:"artwork";assetId:string;serverAssetId?:string;name:string;mimeType:string;aspectRatio:number;x:number;y:number;width:number;height:number}>;
+export type LayerTransform=Readonly<{x:number;y:number;width:number;height:number;rotationDeg:number}>;
+type LayerBase=Readonly<{id:string;name:string;visible:boolean;locked:boolean;transform:LayerTransform}>;
+export type ArtworkLayer=LayerBase&Readonly<{type:"artwork";assetId:string;serverAssetId?:string;mimeType:string;aspectRatio:number}>;
+export type TextLayer=LayerBase&Readonly<{type:"text";text:string;fontId:ApprovedFontId;fontSize:number;color:string;textAlign:"left"|"center"|"right"}>;
+export type EditorLayer=ArtworkLayer|TextLayer;
+export type ApprovedFontId="inter"|"space-grotesk"|"playfair-display";
+export const APPROVED_FONTS:ReadonlyArray<Readonly<{id:ApprovedFontId;label:string;cssFamily:string}>>=[{id:"inter",label:"Inter",cssFamily:"Arial, sans-serif"},{id:"space-grotesk",label:"Space Grotesk",cssFamily:"var(--font-display), sans-serif"},{id:"playfair-display",label:"Playfair Display",cssFamily:"Georgia, serif"}];
 export type PrintArea=Readonly<{printAreaKey:string;displayName:string;surfaceKey:string;physicalWidthMm:number;physicalHeightMm:number;normalizedBounds:unknown;safeZone:unknown|null;bleedZone:unknown|null}>;
+export type MockupPlacement=Readonly<{x:number;y:number;width:number;height:number}>;
 export type EditorTemplate=Readonly<{id:string;templateKey:string;version:number;productFamily:"APPAREL"|"PRINTED_PACKAGING"|"BANNER"|"STICKER"|"DTF_TRANSFER";displayName:string;physicalWidthMm:number;physicalHeightMm:number;printAreas:readonly PrintArea[]}>;
-export type DesignState=Readonly<{version:2;productHandle:string;selectedColor:string;selectedSize:string;templateId:string;templateVersion:number;productFamily:EditorTemplate["productFamily"];view:string;placements:Readonly<Record<string,Readonly<{layers:readonly ArtworkLayer[]}>>>}>;
-export type LayerTransform=Pick<ArtworkLayer,"x"|"y"|"width"|"height">;
+export type DesignState=Readonly<{version:2;productHandle:string;selectedColor:string;selectedSize:string;templateId:string;templateVersion:number;productFamily:EditorTemplate["productFamily"];view:string;placements:Readonly<Record<string,Readonly<{layers:readonly EditorLayer[]}>>>}>;

@@ -1,2 +1,10 @@
-import { redirect } from "next/navigation";import { requireAdmin } from "@/lib/admin/auth/authorize";
-export const dynamic="force-dynamic";export default async function AdminPage(){await requireAdmin();redirect("/admin/orders")}
+import Link from "next/link";
+import { requireAdmin } from "@/lib/admin/auth/authorize";
+import { adminDashboardRepository } from "@/lib/admin/dashboard/repository";
+export const dynamic="force-dynamic";
+export default async function AdminPage(){
+  await requireAdmin();
+  let dashboard;
+  try { dashboard = await adminDashboardRepository.summary(); } catch { return <div className="shell page-wrap"><p className="admin-alert" role="alert">The operations dashboard is temporarily unavailable.</p><Link className="button" href="/admin/orders">Open orders</Link></div>; }
+  return <div className="shell page-wrap"><header className="admin-page-header"><div><p className="eyebrow">Internal operations</p><h1>Operations dashboard</h1><p>Verified commerce and fulfillment attention points.</p></div><Link className="button" href="/admin/orders">View orders</Link></header><section className="admin-summary-grid" aria-label="Operations summary"><div><span>Verified orders</span><strong>{dashboard.verifiedOrders}</strong></div><div><span>Awaiting fulfillment</span><strong>{dashboard.ordersAwaitingFulfillment}</strong></div><div><span>Payment reviews</span><strong>{dashboard.paymentReviews}</strong></div><div><span>Low-stock variants</span><strong>{dashboard.lowStockVariants}</strong></div><div><span>Verified sales</span><strong>{new Intl.NumberFormat("en-US",{style:"currency",currency:dashboard.currency}).format(dashboard.salesCents/100)}</strong></div></section><section className="admin-detail-section"><h2>Recent verified orders</h2>{dashboard.recentOrders.length?<div className="admin-table-wrap"><table className="admin-orders-table"><thead><tr><th>Order</th><th>Created</th><th>Total</th><th>Fulfillment</th></tr></thead><tbody>{dashboard.recentOrders.map((order)=><tr key={order.id}><td><Link href={`/admin/orders/${encodeURIComponent(order.id)}`}>{order.orderNumber}</Link></td><td>{new Date(order.createdAt).toLocaleString()}</td><td>{new Intl.NumberFormat("en-US",{style:"currency",currency:dashboard.currency}).format(order.totalCents/100)}</td><td>{order.fulfillmentStatus}</td></tr>)}</tbody></table></div>:<p className="admin-empty">No verified orders found.</p>}</section></div>;
+}

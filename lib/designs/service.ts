@@ -70,14 +70,14 @@ export async function loadValidatedDesigns(ids: string[], ownerKeyHash?: string)
     const parsed = rows.map((row) => {
       if ((row.status !== DesignStatus.READY && row.status !== DesignStatus.LOCKED) || !row.designHash) return null;
       const configuration = parseAnyCanonicalDesign(row.configuration);
-      for (const layer of configuration.schemaVersion===1?[...configuration.views.front.layers,...configuration.views.back.layers]:configuration.surfaces.flatMap((surface)=>surface.layers)) assetIds.add(layer.assetId);
+      for (const layer of (configuration.schemaVersion===1?[...configuration.views.front.layers,...configuration.views.back.layers]:configuration.surfaces.flatMap((surface)=>surface.layers)).filter((layer)=>layer.type==="artwork")) assetIds.add(layer.assetId);
       return { row, configuration };
     }).filter((value): value is NonNullable<typeof value> => Boolean(value));
     const assets = await prisma.uploadedAsset.findMany({ where: { id: { in: [...assetIds] }, status: AssetStatus.READY }, select: { id: true, fileName: true, contentType: true, sha256: true } });
     const byAsset = new Map(assets.map((asset) => [asset.id, asset]));
     const output = new Map<string, ValidatedDesign>();
     for (const value of parsed) {
-      const needed = [...new Set((value.configuration.schemaVersion===1?[...value.configuration.views.front.layers,...value.configuration.views.back.layers]:value.configuration.surfaces.flatMap((surface)=>surface.layers)).map((layer) => layer.assetId))];
+      const needed = [...new Set((value.configuration.schemaVersion===1?[...value.configuration.views.front.layers,...value.configuration.views.back.layers]:value.configuration.surfaces.flatMap((surface)=>surface.layers)).filter((layer)=>layer.type==="artwork").map((layer) => layer.assetId))];
       if (needed.some((id) => !byAsset.get(id)?.sha256)) continue;
       output.set(value.row.id, { id: value.row.id, productId: value.row.productId, productVariantId: value.row.productVariantId, version: value.row.version, status: value.row.status as "READY" | "LOCKED", configuration: value.configuration, designHash: value.row.designHash!, assets: needed.map((id) => byAsset.get(id) as ValidatedDesign["assets"][number]) });
     }

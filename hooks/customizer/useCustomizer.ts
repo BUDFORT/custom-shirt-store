@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { addArtworkLayer, bindServerAsset, createDesignState, selectDesignView, transformArtworkLayer } from "@/lib/customizer/state";
+import { addArtworkLayer, addTextLayer, bindServerAsset, createDesignState, selectDesignView, transformArtworkLayer } from "@/lib/customizer/state";
 import { createLocalCustomizerDraftId, isLocalCustomizerDraftId, loadArtworkAsset, loadStoredDraft, saveArtworkAsset, saveStoredDraft, shouldApplyDraftOperation, type LocalCustomizerDraftContext, type LocalCustomizerDraftId } from "@/lib/customizer/storage";
 import type { ArtworkLayer, DesignState, DesignView, LayerTransform } from "@/lib/customizer/types";
 import { validateArtworkFile } from "@/lib/customizer/validation";
@@ -60,7 +60,7 @@ export function useCustomizer(context: LocalCustomizerDraftContext, requestedLoc
       setHydrated(false);
       setMessage("");
       setState(next);
-      for (const layer of Object.values(next.placements).flatMap((placement)=>placement.layers)) {
+      for (const layer of Object.values(next.placements).flatMap((placement)=>placement.layers).filter((layer):layer is ArtworkLayer=>layer.type==="artwork")) {
         try {
           const blob = await loadArtworkAsset(layer.assetId);
           if (!blob || !active || generation.current !== currentGeneration) continue;
@@ -99,7 +99,7 @@ export function useCustomizer(context: LocalCustomizerDraftContext, requestedLoc
       const url = URL.createObjectURL(file); urls.current.add(url);
       setAssetUrls((current) => ({ ...current, [assetId]: url }));
       const max = 58, width = ratio >= 1 ? max : max * ratio, height = ratio >= 1 ? max / ratio : max;
-      const layer: ArtworkLayer = { id: crypto.randomUUID(), type: "artwork", assetId, name: file.name, mimeType: file.type, aspectRatio: ratio, x: (100 - width) / 2, y: (100 - height) / 2, width, height };
+      const layer: ArtworkLayer = { id: crypto.randomUUID(), type: "artwork", assetId, name: file.name, mimeType: file.type, aspectRatio: ratio, visible:true, locked:false, transform:{x: (100 - width) / 2, y: (100 - height) / 2, width, height,rotationDeg:0} };
       setState((current) => addArtworkLayer(current, layer, targetView));
       setMessage(`${file.name} added to the ${targetView} view.`);
       return true;
@@ -109,5 +109,6 @@ export function useCustomizer(context: LocalCustomizerDraftContext, requestedLoc
   const setView = useCallback((view: DesignView) => setState((current) => selectDesignView(current, view)), []);
   const transform = useCallback((view: DesignView, id: string, value: LayerTransform) => setState((current) => transformArtworkLayer(current, view, id, value)), []);
   const setServerAsset = useCallback((assetId: string, serverAssetId: string) => setState((current) => bindServerAsset(current, assetId, serverAssetId)), []);
-  return { state, assetUrls, hydrated, message, setMessage, upload, setView, transform, setServerAsset, localDraftId: activeDraftId };
+  const addText=useCallback(()=>{const id=crypto.randomUUID();setState(current=>addTextLayer(current,{id,type:"text",name:"Text",text:"Your text",fontId:"inter",fontSize:18,color:"#111111",textAlign:"center",visible:true,locked:false,transform:{x:25,y:40,width:50,height:18,rotationDeg:0}}));return id;},[]);
+  return { state, setState, assetUrls, hydrated, message, setMessage, upload, addText, setView, transform, setServerAsset, localDraftId: activeDraftId };
 }
