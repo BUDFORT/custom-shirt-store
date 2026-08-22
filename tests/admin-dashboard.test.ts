@@ -13,4 +13,5 @@ test("dashboard repository uses bounded, verified-order aggregates", async () =>
 test("dashboard route authorizes before repository access", async () => {
   const source = await readFile(new URL("../app/admin/page.tsx", import.meta.url), "utf8");
   assert.ok(source.indexOf("await requireAdmin()") < source.indexOf("adminDashboardRepository.summary"));
+  assert.match(source, /href="\/admin\/catalog"/);
 });

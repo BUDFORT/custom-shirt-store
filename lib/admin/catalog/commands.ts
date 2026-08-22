@@ -18,6 +18,19 @@ type CatalogCreateInput = Readonly<{
   taxClass?: ProductTaxClass;
 }>;
 
+type CatalogUpdateInput = Readonly<{
+  productId: string;
+  expectedVersion: number;
+  name: string;
+  handle: string;
+  categoryId: string;
+  productFamily: ProductFamily;
+  description?: string;
+  customizationEligible?: boolean;
+  shippingClass?: ProductShippingClass;
+  taxClass?: ProductTaxClass;
+}>;
+
 const handlePattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const families = new Set<ProductFamily>(["APPAREL", "PRINTED_PACKAGING", "BANNER", "STICKER", "DTF_TRANSFER"]);
 const shippingClasses = new Set<ProductShippingClass>(["APPAREL", "UNSUPPORTED"]);
@@ -129,5 +142,98 @@ export async function createDraftProduct(database: CatalogDatabase, principal: A
       throw new AdminAuthError("DUPLICATE_HANDLE", "A product with this handle already exists.", 409);
     }
     throw new AdminAuthError("ADMIN_UNAVAILABLE", "The product could not be created.", 503);
+  }
+}
+
+export async function updateProductBasics(database: CatalogDatabase, principal: AdminPrincipal, input: CatalogUpdateInput) {
+  try {
+    const productId = input.productId.trim();
+    if (!productId) throw new AdminAuthError("INVALID_REQUEST", "Product ID is invalid.", 400);
+    const expectedVersion = Number.isInteger(input.expectedVersion) && input.expectedVersion > 0 ? input.expectedVersion : NaN;
+    if (!Number.isInteger(expectedVersion) || expectedVersion < 1) throw new AdminAuthError("INVALID_REQUEST", "Product version is invalid.", 400);
+    const name = validateName(input.name);
+    const description = safeText(input.description, 2000) ?? "";
+    const productFamily = validateFamily(input.productFamily);
+    const shippingClass = validateShippingClass(input.shippingClass);
+    const taxClass = validateTaxClass(input.taxClass);
+
+    const result = await database.$transaction(async (tx) => {
+      const current = await tx.product.findUnique({
+        where: { id: productId },
+        select: { id: true, slug: true, version: true, status: true, categoryId: true, name: true, description: true, customizationEligible: true, shippingClass: true, taxClass: true, productFamily: true },
+      });
+      if (!current) throw new AdminAuthError("NOT_FOUND", "The product could not be found.", 404);
+      if (current.version !== expectedVersion) throw new AdminAuthError("STALE_PRODUCT", "This product changed after you opened it. Reload the latest version before saving.", 409);
+
+      const nextSlug = validateHandle(input.handle);
+      if (current.status !== "DRAFT" && nextSlug !== current.slug) {
+        throw new AdminAuthError("INVALID_REQUEST", "Handle changes are only allowed while the product is a draft.", 400);
+      }
+      const category = await tx.category.findUnique({ where: { id: input.categoryId }, select: { id: true } });
+      if (!category) throw new AdminAuthError("INVALID_REQUEST", "Selected category was not found.", 400);
+
+      const updateData = {
+        name,
+        description,
+        categoryId: category.id,
+        productFamily,
+        customizationEligible: Boolean(input.customizationEligible),
+        shippingClass,
+        taxClass,
+        slug: current.status === "DRAFT" ? nextSlug : current.slug,
+        version: { increment: 1 },
+      };
+
+      const updated = await tx.product.updateMany({
+        where: { id: productId, version: expectedVersion, ...(current.status !== "DRAFT" ? { slug: current.slug } : {}) },
+        data: updateData,
+      });
+      if (updated.count !== 1) throw new AdminAuthError("STALE_PRODUCT", "This product changed after you opened it. Reload the latest version before saving.", 409);
+
+      const next = {
+        id: current.id,
+        slug: current.status === "DRAFT" ? nextSlug : current.slug,
+        name,
+        version: expectedVersion + 1,
+        status: current.status,
+        categoryId: category.id,
+        productFamily,
+        description,
+        customizationEligible: Boolean(input.customizationEligible),
+        shippingClass,
+        taxClass,
+      } as const;
+
+      await recordAuditEvent(tx as never, principal, {
+        action: "catalog.product_updated",
+        resourceType: "Product",
+        resourceId: next.id,
+        metadata: {
+          productId: next.id,
+          previousVersion: current.version,
+          newVersion: next.version,
+          changedFields: [
+            current.name !== next.name ? "name" : null,
+            current.slug !== next.slug ? "handle" : null,
+            current.description !== next.description ? "description" : null,
+            current.categoryId !== next.categoryId ? "categoryId" : null,
+            current.productFamily !== next.productFamily ? "productFamily" : null,
+            current.customizationEligible !== next.customizationEligible ? "customizationEligible" : null,
+            current.shippingClass !== next.shippingClass ? "shippingClass" : null,
+            current.taxClass !== next.taxClass ? "taxClass" : null,
+          ].filter((value): value is string => value !== null).join(","),
+        },
+      });
+
+      return Object.freeze(next);
+    });
+
+    return result;
+  } catch (error) {
+    if (error instanceof AdminAuthError) throw error;
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      throw new AdminAuthError("DUPLICATE_HANDLE", "A product with this handle already exists.", 409);
+    }
+    throw new AdminAuthError("ADMIN_UNAVAILABLE", "The product could not be updated.", 503);
   }
 }

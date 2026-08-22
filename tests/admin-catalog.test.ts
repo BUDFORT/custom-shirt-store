@@ -15,6 +15,10 @@ test("catalog routes authorize before repository access and expose no mutation c
     readFile(new URL("../app/admin/catalog/page.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/admin/catalog/[productId]/page.tsx", import.meta.url), "utf8"),
   ]);
-  for (const source of [list, detail]) { assert.ok(source.indexOf("await requireAdmin()") < source.lastIndexOf("requireAdminPermission(")); assert.doesNotMatch(source, /Edit|Archive|Delete|Adjust Inventory/); }
+  assert.ok(list.indexOf("await requireAdmin()") < list.lastIndexOf("requireAdminPermission("));
+  assert.ok(detail.indexOf("await requireAdmin()") < detail.lastIndexOf("requireAdminPermission("));
+  assert.doesNotMatch(list, /Archive|Delete|Adjust Inventory/);
+  assert.doesNotMatch(detail, /Archive|Delete|Adjust Inventory/);
+  assert.match(detail, /Edit Product/);
   assert.match(list, /adminCatalogRepository\.list/); assert.match(detail, /adminCatalogRepository\.detail/);
 });
