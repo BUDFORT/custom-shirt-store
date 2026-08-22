@@ -5,6 +5,7 @@ import { requireAdmin } from "@/lib/admin/auth/authorize";
 import { requireAdminPermission, ADMIN_PERMISSIONS } from "@/lib/admin/auth/permissions";
 import { adminCatalogRepository } from "@/lib/admin/catalog/repository";
 import { AdminVariantForm } from "@/components/admin/AdminVariantForm";
+import { AdminWorkspaceNav } from "@/components/admin/AdminWorkspaceNav";
 
 export const dynamic = "force-dynamic";
 
@@ -28,6 +29,7 @@ export default async function EditVariantPage({ params }: { params: Promise<{ pr
       <Link href={`/admin/catalog/${product.id}`}>← Product</Link>
       <h1>Edit variant</h1>
       <p>{product.name}</p>
+      <AdminWorkspaceNav productId={product.id}/>
       <AdminVariantForm
         csrfToken={principal.csrfToken}
         productId={product.id}

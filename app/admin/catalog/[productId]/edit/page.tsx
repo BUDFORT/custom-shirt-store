@@ -5,6 +5,7 @@ import { requireAdmin } from "@/lib/admin/auth/authorize";
 import { requireAdminPermission, ADMIN_PERMISSIONS } from "@/lib/admin/auth/permissions";
 import { adminCatalogRepository } from "@/lib/admin/catalog/repository";
 import { AdminCatalogEditForm } from "@/components/admin/AdminCatalogEditForm";
+import { AdminWorkspaceNav } from "@/components/admin/AdminWorkspaceNav";
 
 export const dynamic = "force-dynamic";
 
@@ -32,6 +33,7 @@ export default async function CatalogEditPage({ params }: { params: Promise<{ pr
           <Link className="button button-light" href={`/admin/catalog/${product.id}`}>Back to Product</Link>
         </div>
       </header>
+      <AdminWorkspaceNav productId={product.id}/>
       <AdminCatalogEditForm
         product={product}
         categories={categories}
