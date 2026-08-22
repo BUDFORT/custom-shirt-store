@@ -246,6 +246,7 @@ model Product {
 model ProductionMethod {
   id          String                    @id @default(cuid())
   code        String                    @unique
+  version     Int                       @default(1)
   name        String
   description String?
   active      Boolean                   @default(true)
