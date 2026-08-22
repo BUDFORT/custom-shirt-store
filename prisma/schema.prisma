@@ -66,11 +66,13 @@ enum AssetCleanupRunMode {
   DRY_RUN
   ENABLED
 }
+
 enum AssetCleanupRunStatus {
   RUNNING
   COMPLETED
   FAILED
 }
+
 enum AssetLifecycleEventType {
   CANDIDATE_EVALUATED
   CLAIM_ACQUIRED
@@ -179,6 +181,25 @@ enum ProductionArtifactRetention {
   LEGAL_HOLD
 }
 
+enum InventoryTransactionType {
+  INITIAL_BALANCE
+  RECEIPT
+  SALE
+  ADJUSTMENT
+  RETURN
+  DAMAGE
+  CORRECTION
+}
+
+enum InventoryTransactionSourceType {
+  SYSTEM
+  ORDER_ITEM
+  PURCHASE_RECEIPT
+  ADMIN_ADJUSTMENT
+  RETURN
+  CORRECTION
+}
+
 model Category {
   id        String    @id @default(cuid())
   name      String
@@ -191,53 +212,81 @@ model Category {
 }
 
 model Product {
-  id                    String           @id @default(cuid())
-  categoryId            String
-  category              Category         @relation(fields: [categoryId], references: [id], onDelete: Restrict)
-  slug                  String           @unique
-  name                  String
-  description           String
-  fit                   String
-  details               String[]
-  art                   String
-  accent                String
-  status                ProductStatus    @default(DRAFT)
-  customizationEligible Boolean          @default(false)
-  shippingClass         ProductShippingClass @default(UNSUPPORTED)
-  taxClass              ProductTaxClass  @default(UNSUPPORTED)
-  productFamily         ProductFamily    @default(APPAREL)
+  id                             String                        @id @default(cuid())
+  categoryId                     String
+  category                       Category                      @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  slug                           String                        @unique
+  name                           String
+  description                    String
+  fit                            String
+  details                        String[]
+  art                            String
+  accent                         String
+  status                         ProductStatus                 @default(DRAFT)
+  customizationEligible          Boolean                       @default(false)
+  shippingClass                  ProductShippingClass          @default(UNSUPPORTED)
+  taxClass                       ProductTaxClass               @default(UNSUPPORTED)
+  productFamily                  ProductFamily                 @default(APPAREL)
   defaultCustomizationTemplateId String?
-  defaultCustomizationTemplate ProductCustomizationTemplate? @relation("ProductDefaultCustomizationTemplate", fields: [defaultCustomizationTemplateId], references: [id], onDelete: Restrict)
-  variants              ProductVariant[]
-  images                ProductImage[]
-  designs               Design[]
-  orderItems            OrderItem[]
-  createdAt             DateTime         @default(now())
-  updatedAt             DateTime         @updatedAt
+  defaultCustomizationTemplate   ProductCustomizationTemplate? @relation("ProductDefaultCustomizationTemplate", fields: [defaultCustomizationTemplateId], references: [id], onDelete: Restrict)
+  variants                       ProductVariant[]
+  images                         ProductImage[]
+  designs                        Design[]
+  orderItems                     OrderItem[]
+  productionMethods              ProductProductionMethod[]
+  createdAt                      DateTime                      @default(now())
+  updatedAt                      DateTime                      @updatedAt
 
   @@index([categoryId, status])
   @@index([status, createdAt])
   @@index([defaultCustomizationTemplateId])
 }
 
+model ProductionMethod {
+  id          String                    @id @default(cuid())
+  code        String                    @unique
+  name        String
+  description String?
+  active      Boolean                   @default(true)
+  products    ProductProductionMethod[]
+  createdAt   DateTime                  @default(now())
+  updatedAt   DateTime                  @updatedAt
+
+  @@index([active, name])
+}
+
+model ProductProductionMethod {
+  productId          String
+  productionMethodId String
+  product            Product          @relation(fields: [productId], references: [id], onDelete: Cascade)
+  productionMethod   ProductionMethod @relation(fields: [productionMethodId], references: [id], onDelete: Restrict)
+  isDefault          Boolean          @default(false)
+  createdAt          DateTime         @default(now())
+
+  @@id([productId, productionMethodId])
+  @@index([productionMethodId, isDefault])
+}
+
 model ProductVariant {
-  id         String         @id @default(cuid())
-  productId  String
-  product    Product        @relation(fields: [productId], references: [id], onDelete: Cascade)
-  sku        String         @unique
-  size       String
-  color      String
-  colorHex   String
-  priceCents Int
+  id                      String                        @id @default(cuid())
+  productId               String
+  product                 Product                       @relation(fields: [productId], references: [id], onDelete: Cascade)
+  sku                     String                        @unique
+  size                    String
+  color                   String
+  colorHex                String
+  priceCents              Int
   customizationTemplateId String?
-  customizationTemplate ProductCustomizationTemplate? @relation("VariantCustomizationTemplate", fields: [customizationTemplateId], references: [id], onDelete: Restrict)
-  status     VariantStatus  @default(DRAFT)
-  inventory  Inventory?
-  images     ProductImage[]
-  designs    Design[]
-  orderItems OrderItem[]
-  createdAt  DateTime       @default(now())
-  updatedAt  DateTime       @updatedAt
+  customizationTemplate   ProductCustomizationTemplate? @relation("VariantCustomizationTemplate", fields: [customizationTemplateId], references: [id], onDelete: Restrict)
+  status                  VariantStatus                 @default(DRAFT)
+  inventory               Inventory?
+  inventoryTransactions   InventoryTransaction[]
+  purchaseReceiptLines    PurchaseReceiptLine[]
+  images                  ProductImage[]
+  designs                 Design[]
+  orderItems              OrderItem[]
+  createdAt               DateTime                      @default(now())
+  updatedAt               DateTime                      @updatedAt
 
   @@unique([productId, color, size])
   @@index([productId, status])
@@ -246,45 +295,45 @@ model ProductVariant {
 }
 
 model ProductCustomizationTemplate {
-  id                 String                    @id @default(cuid())
-  templateKey        String
-  version            Int
-  productFamily      ProductFamily
-  displayName        String
-  physicalWidthMm    Decimal @db.Decimal(10, 3)
-  physicalHeightMm   Decimal @db.Decimal(10, 3)
-  orientation        CustomizationOrientation
-  decorationMethod   String
-  outputMetadata     Json?
-  customerMockups    Json?
-  printAreas         CustomizationPrintArea[]
-  defaultForProducts Product[]                 @relation("ProductDefaultCustomizationTemplate")
+  id                  String                   @id @default(cuid())
+  templateKey         String
+  version             Int
+  productFamily       ProductFamily
+  displayName         String
+  physicalWidthMm     Decimal                  @db.Decimal(10, 3)
+  physicalHeightMm    Decimal                  @db.Decimal(10, 3)
+  orientation         CustomizationOrientation
+  decorationMethod    String
+  outputMetadata      Json?
+  customerMockups     Json?
+  printAreas          CustomizationPrintArea[]
+  defaultForProducts  Product[]                @relation("ProductDefaultCustomizationTemplate")
   overrideForVariants ProductVariant[]         @relation("VariantCustomizationTemplate")
-  designs            Design[]
-  createdAt          DateTime                  @default(now())
+  designs             Design[]
+  createdAt           DateTime                 @default(now())
 
   @@unique([templateKey, version])
   @@index([productFamily, templateKey])
 }
 
 model CustomizationPrintArea {
-  id                   String                       @id @default(cuid())
-  templateId           String
-  template             ProductCustomizationTemplate @relation(fields: [templateId], references: [id], onDelete: Restrict)
-  printAreaKey         String
-  displayName          String
-  surfaceKey           String
-  physicalWidthMm      Decimal @db.Decimal(10, 3)
-  physicalHeightMm     Decimal @db.Decimal(10, 3)
-  normalizedBounds     Json
-  safeZone             Json?
-  bleedZone            Json?
-  allowedLayerTypes    Json
-  maxArtworkWidthMm    Int?
-  maxArtworkHeightMm   Int?
-  outputRequirements   Json?
-  sortOrder            Int                         @default(0)
-  createdAt            DateTime                    @default(now())
+  id                 String                       @id @default(cuid())
+  templateId         String
+  template           ProductCustomizationTemplate @relation(fields: [templateId], references: [id], onDelete: Restrict)
+  printAreaKey       String
+  displayName        String
+  surfaceKey         String
+  physicalWidthMm    Decimal                      @db.Decimal(10, 3)
+  physicalHeightMm   Decimal                      @db.Decimal(10, 3)
+  normalizedBounds   Json
+  safeZone           Json?
+  bleedZone          Json?
+  allowedLayerTypes  Json
+  maxArtworkWidthMm  Int?
+  maxArtworkHeightMm Int?
+  outputRequirements Json?
+  sortOrder          Int                          @default(0)
+  createdAt          DateTime                     @default(now())
 
   @@unique([templateId, printAreaKey])
   @@index([templateId, sortOrder])
@@ -317,6 +366,55 @@ model Inventory {
   updatedAt         DateTime       @updatedAt
 
   @@index([quantity])
+}
+
+model InventoryTransaction {
+  id                  String                         @id @default(cuid())
+  productVariantId    String
+  productVariant      ProductVariant                 @relation(fields: [productVariantId], references: [id], onDelete: Restrict)
+  type                InventoryTransactionType
+  quantityDelta       Int
+  balanceAfter        Int
+  sourceType          InventoryTransactionSourceType
+  sourceId            String
+  reason              String?
+  actorSubject        String?
+  correlationId       String?
+  purchaseReceiptLine PurchaseReceiptLine?
+  createdAt           DateTime                       @default(now())
+
+  @@unique([productVariantId, type, sourceType, sourceId])
+  @@index([productVariantId, createdAt, id])
+  @@index([sourceType, sourceId])
+}
+
+model PurchaseReceipt {
+  id                String                @id @default(cuid())
+  receiptNumber     String                @unique
+  supplierName      String
+  supplierReference String?
+  receivedAt        DateTime
+  notes             String?
+  createdBy         String
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime              @updatedAt
+  lines             PurchaseReceiptLine[]
+
+  @@index([receivedAt])
+}
+
+model PurchaseReceiptLine {
+  id                     String               @id @default(cuid())
+  purchaseReceiptId      String
+  purchaseReceipt        PurchaseReceipt      @relation(fields: [purchaseReceiptId], references: [id], onDelete: Cascade)
+  productVariantId       String
+  productVariant         ProductVariant       @relation(fields: [productVariantId], references: [id], onDelete: Restrict)
+  quantity               Int
+  inventoryTransactionId String               @unique
+  inventoryTransaction   InventoryTransaction @relation(fields: [inventoryTransactionId], references: [id], onDelete: Restrict)
+  createdAt              DateTime             @default(now())
+
+  @@index([productVariantId])
 }
 
 model Customer {
@@ -355,47 +453,47 @@ model Address {
 }
 
 model Order {
-  id                      String                  @id @default(cuid())
-  orderNumber             String                  @unique
-  customerId              String?
-  customer                Customer?               @relation(fields: [customerId], references: [id], onDelete: SetNull)
-  email                   String
-  customerName            String?
-  customerPhone           String?
-  status                  OrderStatus             @default(PENDING)
-  fulfillmentStatus       FulfillmentStatus       @default(UNFULFILLED)
-  fulfillmentUpdatedAt    DateTime                @default(now())
-  version                 Int                     @default(1)
-  currency                String                  @default("USD")
-  subtotalCents           Int
-  discountCents           Int                     @default(0)
-  shippingCents           Int                     @default(0)
-  shippingPolicyVersion   String?
-  shippingServiceId       String?
-  shippingServiceName     String?
+  id                                    String                  @id @default(cuid())
+  orderNumber                           String                  @unique
+  customerId                            String?
+  customer                              Customer?               @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  email                                 String
+  customerName                          String?
+  customerPhone                         String?
+  status                                OrderStatus             @default(PENDING)
+  fulfillmentStatus                     FulfillmentStatus       @default(UNFULFILLED)
+  fulfillmentUpdatedAt                  DateTime                @default(now())
+  version                               Int                     @default(1)
+  currency                              String                  @default("USD")
+  subtotalCents                         Int
+  discountCents                         Int                     @default(0)
+  shippingCents                         Int                     @default(0)
+  shippingPolicyVersion                 String?
+  shippingServiceId                     String?
+  shippingServiceName                   String?
   merchandiseSubtotalAfterDiscountCents Int?
-  shippingDestinationCountryCode String?
-  shippingDestinationRegion String?
-  taxCents                Int                     @default(0)
-  taxPolicyVersion        String?
-  taxProvider             String?
-  taxStatus               String?
-  taxSnapshot             Json?
-  totalCents              Int
-  shippingAddressId       String
-  shippingAddress         Address                 @relation("ShippingAddress", fields: [shippingAddressId], references: [id], onDelete: Restrict)
-  billingAddressId        String?
-  billingAddress          Address?                @relation("BillingAddress", fields: [billingAddressId], references: [id], onDelete: Restrict)
-  items                   OrderItem[]
-  placedAt                DateTime?
-  stripeCheckoutSessionId String?                 @unique
-  stripePaymentIntentId   String?                 @unique
-  paymentEvent            PaymentEvent?
-  paymentRecordId         String?                 @unique
-  paymentRecord           PaymentRecord?          @relation(fields: [paymentRecordId], references: [id], onDelete: Restrict)
-  fulfillmentEvents       OrderFulfillmentEvent[]
-  createdAt               DateTime                @default(now())
-  updatedAt               DateTime                @updatedAt
+  shippingDestinationCountryCode        String?
+  shippingDestinationRegion             String?
+  taxCents                              Int                     @default(0)
+  taxPolicyVersion                      String?
+  taxProvider                           String?
+  taxStatus                             String?
+  taxSnapshot                           Json?
+  totalCents                            Int
+  shippingAddressId                     String
+  shippingAddress                       Address                 @relation("ShippingAddress", fields: [shippingAddressId], references: [id], onDelete: Restrict)
+  billingAddressId                      String?
+  billingAddress                        Address?                @relation("BillingAddress", fields: [billingAddressId], references: [id], onDelete: Restrict)
+  items                                 OrderItem[]
+  placedAt                              DateTime?
+  stripeCheckoutSessionId               String?                 @unique
+  stripePaymentIntentId                 String?                 @unique
+  paymentEvent                          PaymentEvent?
+  paymentRecordId                       String?                 @unique
+  paymentRecord                         PaymentRecord?          @relation(fields: [paymentRecordId], references: [id], onDelete: Restrict)
+  fulfillmentEvents                     OrderFulfillmentEvent[]
+  createdAt                             DateTime                @default(now())
+  updatedAt                             DateTime                @updatedAt
 
   @@index([customerId, createdAt])
   @@index([email, createdAt])
@@ -418,20 +516,20 @@ model AdminSession {
 }
 
 model AdminPermission {
-  id          String               @id @default(cuid())
-  code        String               @unique
+  id          String                @id @default(cuid())
+  code        String                @unique
   description String
   roles       AdminRolePermission[]
-  createdAt   DateTime             @default(now())
-  updatedAt   DateTime             @updatedAt
+  createdAt   DateTime              @default(now())
+  updatedAt   DateTime              @updatedAt
 }
 
 model AdminRolePermission {
-  id           String         @id @default(cuid())
+  id           String          @id @default(cuid())
   role         String
   permissionId String
   permission   AdminPermission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
-  createdAt    DateTime       @default(now())
+  createdAt    DateTime        @default(now())
 
   @@unique([role, permissionId])
   @@index([role])
@@ -561,15 +659,15 @@ model PaymentRecord {
 }
 
 model OrderItem {
-  id                         String               @id @default(cuid())
+  id                         String                    @id @default(cuid())
   orderId                    String
-  order                      Order                @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  order                      Order                     @relation(fields: [orderId], references: [id], onDelete: Cascade)
   productId                  String
-  product                    Product              @relation(fields: [productId], references: [id], onDelete: Restrict)
+  product                    Product                   @relation(fields: [productId], references: [id], onDelete: Restrict)
   productVariantId           String
-  productVariant             ProductVariant       @relation(fields: [productVariantId], references: [id], onDelete: Restrict)
+  productVariant             ProductVariant            @relation(fields: [productVariantId], references: [id], onDelete: Restrict)
   designId                   String?
-  design                     Design?              @relation(fields: [designId], references: [id], onDelete: Restrict)
+  design                     Design?                   @relation(fields: [designId], references: [id], onDelete: Restrict)
   designVersion              Int?
   designSnapshot             Json?
   productionArtifacts        ProductionArtifact[]
@@ -580,8 +678,8 @@ model OrderItem {
   unitPriceCents             Int
   quantity                   Int
   lineTotalCents             Int
-  createdAt                  DateTime             @default(now())
-  updatedAt                  DateTime             @updatedAt
+  createdAt                  DateTime                  @default(now())
+  updatedAt                  DateTime                  @updatedAt
 
   @@index([orderId])
   @@index([productVariantId])
@@ -624,28 +722,28 @@ model ProductionArtifact {
 }
 
 model Design {
-  id                 String          @id @default(cuid())
-  customerId         String?
-  customer           Customer?       @relation(fields: [customerId], references: [id], onDelete: SetNull)
-  productId          String
-  product            Product         @relation(fields: [productId], references: [id], onDelete: Restrict)
-  productVariantId   String
-  productVariant     ProductVariant  @relation(fields: [productVariantId], references: [id], onDelete: Restrict)
+  id                      String                        @id @default(cuid())
+  customerId              String?
+  customer                Customer?                     @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  productId               String
+  product                 Product                       @relation(fields: [productId], references: [id], onDelete: Restrict)
+  productVariantId        String
+  productVariant          ProductVariant                @relation(fields: [productVariantId], references: [id], onDelete: Restrict)
   customizationTemplateId String?
-  customizationTemplate ProductCustomizationTemplate? @relation(fields: [customizationTemplateId], references: [id], onDelete: Restrict)
-  status             DesignStatus    @default(DRAFT)
-  configuration      Json
-  previewImageKey    String?
-  version            Int             @default(1)
-  ownerKeyHash       String?
-  designHash         String?
-  printSchemaVersion Int             @default(1)
-  lockedAt           DateTime?
-  assets             UploadedAsset[]
-  assetMemberships   DesignAsset[]
-  orderItems         OrderItem[]
-  createdAt          DateTime        @default(now())
-  updatedAt          DateTime        @updatedAt
+  customizationTemplate   ProductCustomizationTemplate? @relation(fields: [customizationTemplateId], references: [id], onDelete: Restrict)
+  status                  DesignStatus                  @default(DRAFT)
+  configuration           Json
+  previewImageKey         String?
+  version                 Int                           @default(1)
+  ownerKeyHash            String?
+  designHash              String?
+  printSchemaVersion      Int                           @default(1)
+  lockedAt                DateTime?
+  assets                  UploadedAsset[]
+  assetMemberships        DesignAsset[]
+  orderItems              OrderItem[]
+  createdAt               DateTime                      @default(now())
+  updatedAt               DateTime                      @updatedAt
 
   @@unique([ownerKeyHash, designHash])
   @@index([customerId, updatedAt])
@@ -655,39 +753,39 @@ model Design {
 }
 
 model UploadedAsset {
-  id                String        @id @default(cuid())
-  customerId        String?
-  customer          Customer?     @relation(fields: [customerId], references: [id], onDelete: SetNull)
-  designId          String?
-  design            Design?       @relation(fields: [designId], references: [id], onDelete: SetNull)
-  designMemberships DesignAsset[]
-  storageKey        String        @unique
-  fileName          String
-  contentType       String
-  byteSize          Int
-  status            AssetStatus   @default(PENDING)
-  ownerKeyHash      String?
-  sha256            String?
-  pixelWidth        Int?
-  pixelHeight       Int?
-  verifiedAt        DateTime?
-  expiresAt         DateTime?
-  cleanupState      AssetCleanupState @default(NONE)
-  cleanupClaimId    String?
-  cleanupClaimedAt  DateTime?
-  cleanupAttempts   Int              @default(0)
-  cleanupFailureCode String?
-  deletedAt         DateTime?
-  deletionVerifiedAt DateTime?
-  deletionStartedAt  DateTime?
-  deleteAttemptCount Int @default(0)
+  id                  String                @id @default(cuid())
+  customerId          String?
+  customer            Customer?             @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  designId            String?
+  design              Design?               @relation(fields: [designId], references: [id], onDelete: SetNull)
+  designMemberships   DesignAsset[]
+  storageKey          String                @unique
+  fileName            String
+  contentType         String
+  byteSize            Int
+  status              AssetStatus           @default(PENDING)
+  ownerKeyHash        String?
+  sha256              String?
+  pixelWidth          Int?
+  pixelHeight         Int?
+  verifiedAt          DateTime?
+  expiresAt           DateTime?
+  cleanupState        AssetCleanupState     @default(NONE)
+  cleanupClaimId      String?
+  cleanupClaimedAt    DateTime?
+  cleanupAttempts     Int                   @default(0)
+  cleanupFailureCode  String?
+  deletedAt           DateTime?
+  deletionVerifiedAt  DateTime?
+  deletionStartedAt   DateTime?
+  deleteAttemptCount  Int                   @default(0)
   deleteFirstFailedAt DateTime?
-  deleteLastFailedAt DateTime?
-  deleteNextRetryAt DateTime?
-  deleteFailureCode String?
-  cleanupEvents     AssetLifecycleEvent[]
-  createdAt         DateTime      @default(now())
-  updatedAt         DateTime      @updatedAt
+  deleteLastFailedAt  DateTime?
+  deleteNextRetryAt   DateTime?
+  deleteFailureCode   String?
+  cleanupEvents       AssetLifecycleEvent[]
+  createdAt           DateTime              @default(now())
+  updatedAt           DateTime              @updatedAt
 
   @@index([customerId, createdAt])
   @@index([designId])
@@ -699,44 +797,44 @@ model UploadedAsset {
 }
 
 model AssetCleanupRun {
-  id                  String                @id @default(cuid())
-  mode                AssetCleanupRunMode
-  status              AssetCleanupRunStatus @default(RUNNING)
-  cursor              String?
-  batchSize           Int
-  scanned             Int                   @default(0)
-  eligible            Int                   @default(0)
-  blocked             Int                   @default(0)
-  incidents           Int                   @default(0)
-  claimed             Int                   @default(0)
-  released            Int                   @default(0)
-  deleted             Int                   @default(0)
-  failed              Int                   @default(0)
-  tombstoned          Int                   @default(0)
-  retryableFailures   Int                   @default(0)
-  integrityFailures   Int                   @default(0)
-  operatorReview      Int                   @default(0)
-  bytesDeleted        Int                   @default(0)
-  staleClaimsReclaimed Int                  @default(0)
-  estimatedBytes      Int                   @default(0)
-  operatorLabel       String?
-  freshDryRunId       String?
-  preflightSummary    Json?
-  leaseTokenHash      String?
-  startedAt           DateTime              @default(now())
-  completedAt         DateTime?
-  events              AssetLifecycleEvent[]
+  id                   String                @id @default(cuid())
+  mode                 AssetCleanupRunMode
+  status               AssetCleanupRunStatus @default(RUNNING)
+  cursor               String?
+  batchSize            Int
+  scanned              Int                   @default(0)
+  eligible             Int                   @default(0)
+  blocked              Int                   @default(0)
+  incidents            Int                   @default(0)
+  claimed              Int                   @default(0)
+  released             Int                   @default(0)
+  deleted              Int                   @default(0)
+  failed               Int                   @default(0)
+  tombstoned           Int                   @default(0)
+  retryableFailures    Int                   @default(0)
+  integrityFailures    Int                   @default(0)
+  operatorReview       Int                   @default(0)
+  bytesDeleted         Int                   @default(0)
+  staleClaimsReclaimed Int                   @default(0)
+  estimatedBytes       Int                   @default(0)
+  operatorLabel        String?
+  freshDryRunId        String?
+  preflightSummary     Json?
+  leaseTokenHash       String?
+  startedAt            DateTime              @default(now())
+  completedAt          DateTime?
+  events               AssetLifecycleEvent[]
 }
 
 model AssetCleanupExecutionLease {
-  key            String   @id
-  tokenHash      String
-  holderRunId    String
-  acquiredAt     DateTime
-  renewedAt      DateTime
-  expiresAt      DateTime
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  key         String   @id
+  tokenHash   String
+  holderRunId String
+  acquiredAt  DateTime
+  renewedAt   DateTime
+  expiresAt   DateTime
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
   @@index([expiresAt])
 }

@@ -6,6 +6,8 @@ export type AdminDashboardDto = Readonly<{
   ordersAwaitingFulfillment: number;
   paymentReviews: number;
   lowStockVariants: number;
+  reconciliationMismatches: number;
+  recentPurchaseReceipts: number;
   salesCents: number;
   currency: string;
   recentOrders: ReadonlyArray<Readonly<{ id: string; orderNumber: string; totalCents: number; createdAt: string; fulfillmentStatus: string }>>;
@@ -14,14 +16,16 @@ export type AdminDashboardDto = Readonly<{
 export const adminDashboardRepository = {
   async summary(): Promise<AdminDashboardDto> {
     const paid = { paymentEvent: { isNot: null } } as const;
-    const [verifiedOrders, ordersAwaitingFulfillment, paymentReviews, lowStockVariants, sales, recent] = await Promise.all([
+    const [verifiedOrders, ordersAwaitingFulfillment, paymentReviews, lowStockVariants, reconciliationMismatches, recentPurchaseReceipts, sales, recent] = await Promise.all([
       prisma.order.count({ where: paid }),
       prisma.order.count({ where: { ...paid, fulfillmentStatus: "UNFULFILLED" } }),
       prisma.paymentRecord.count({ where: { status: "REVIEW_REQUIRED" } }),
       prisma.inventory.count({ where: { quantity: { lte: prisma.inventory.fields.lowStockThreshold } } }),
+      prisma.$queryRaw<Array<{ count: bigint }>>`SELECT COUNT(*)::bigint AS count FROM "Inventory" i LEFT JOIN LATERAL (SELECT "balanceAfter" FROM "InventoryTransaction" t WHERE t."productVariantId"=i."productVariantId" ORDER BY t."createdAt" DESC,t."id" DESC LIMIT 1) latest ON true WHERE latest."balanceAfter" IS NULL OR latest."balanceAfter" <> i."quantity"`,
+      prisma.purchaseReceipt.count({ where: { receivedAt: { gte: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) } } }),
       prisma.order.aggregate({ where: paid, _sum: { totalCents: true } }),
       prisma.order.findMany({ where: paid, select: { id: true, orderNumber: true, totalCents: true, createdAt: true, fulfillmentStatus: true }, orderBy: { createdAt: "desc" }, take: 5 }),
     ]);
-    return Object.freeze({ verifiedOrders, ordersAwaitingFulfillment, paymentReviews, lowStockVariants, salesCents: sales._sum.totalCents ?? 0, currency: "USD", recentOrders: recent.map((order) => Object.freeze({ ...order, createdAt: order.createdAt.toISOString() })) });
+    return Object.freeze({ verifiedOrders, ordersAwaitingFulfillment, paymentReviews, lowStockVariants, reconciliationMismatches: Number(reconciliationMismatches[0]?.count ?? 0), recentPurchaseReceipts, salesCents: sales._sum.totalCents ?? 0, currency: "USD", recentOrders: recent.map((order) => Object.freeze({ ...order, createdAt: order.createdAt.toISOString() })) });
   },
 };

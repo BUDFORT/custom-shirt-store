@@ -1,0 +1,1 @@
+export type AdminInventoryRow=Readonly<{variantId:string;sku:string;productId:string;productName:string;size:string;color:string;quantity:number|null;lowStockThreshold:number|null;latestBalanceAfter:number|null;reconciliation:unknown}>;

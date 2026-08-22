@@ -1,0 +1,3 @@
+import test from "node:test";import assert from "node:assert/strict";
+const enabled=process.env.RUN_DATABASE_TESTS==="1"&&Boolean(process.env.TEST_DATABASE_URL)&&/(_test|test)(\?|$)/i.test(process.env.TEST_DATABASE_URL??"");
+test("purchase receipt integration guard is isolated",{skip:!enabled},async()=>{const url=process.env.TEST_DATABASE_URL??"";assert.match(url,/(_test|test)(\?|$)/i);const {prisma}=await import("../lib/prisma.ts");const variant=await prisma.productVariant.findFirst({where:{inventory:{isNot:null}},select:{id:true}});assert.ok(variant);const before=await prisma.inventory.findUnique({where:{productVariantId:variant.id},select:{quantity:true}});assert.ok(before);});

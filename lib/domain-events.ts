@@ -6,6 +6,10 @@ export type DomainEventMap = {
   "order.fulfillment_changed": { orderId: string; fromStatus: string; toStatus: string; actorSubject: string };
   "payment.verified": { paymentRecordId: string; checkoutIntentId: string };
   "design.saved": { designId: string; productId: string; variantId: string; version: number };
+  "inventory.received": { variantId: string; quantity: number; transactionId: string };
+  "inventory.adjusted": { variantId: string; delta: number; transactionId: string };
+  "inventory.returned": { variantId: string; quantity: number; transactionId: string };
+  "inventory.damaged": { variantId: string; quantity: number; transactionId: string };
 };
 export type DomainEventType = keyof DomainEventMap;
 type Database = Pick<PrismaClient, "domainEvent">;

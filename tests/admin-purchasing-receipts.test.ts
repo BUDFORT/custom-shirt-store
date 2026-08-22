@@ -1,0 +1,1 @@
+import test from "node:test";import assert from "node:assert/strict";import {readFileSync} from "node:fs";test("purchase receipt admin routes are authenticated",()=>{const route=readFileSync("app/api/admin/purchasing/receipts/route.ts","utf8");assert.match(route,/requireAdminApi/);assert.match(route,/verifyCsrfToken/);});

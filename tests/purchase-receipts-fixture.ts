@@ -1,0 +1,1 @@
+export function isolatedReceiptFixtureGuard(url:string|undefined,enabled:string|undefined){if(enabled!=="1"||!url||!/_test|test/i.test(url))throw new Error("Purchase receipt integration requires an explicitly authorized isolated test database.");}

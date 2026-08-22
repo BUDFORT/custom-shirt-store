@@ -11,6 +11,12 @@ export const ADMIN_PERMISSIONS = {
   ARTWORK_READ: "artwork:read",
   PRODUCTION_ADMIN: "production:admin",
   INVENTORY_ADMIN: "inventory:admin",
+  INVENTORY_READ: "inventory:read",
+  INVENTORY_RECEIVE: "inventory:receive",
+  INVENTORY_ADJUST: "inventory:adjust",
+  INVENTORY_RETURNS: "inventory:returns",
+  INVENTORY_DAMAGE: "inventory:damage",
+  INVENTORY_RECONCILE: "inventory:reconcile",
   SETTINGS_ADMIN: "settings:admin",
 } as const;
 export type AdminPermission = typeof ADMIN_PERMISSIONS[keyof typeof ADMIN_PERMISSIONS];
