@@ -117,7 +117,7 @@ test("createDraftProduct rejects invalid handles, categories, families, and dupl
     category: {
       findUnique: async () => ({ id: "cat_1" }),
     },
-    $transaction: async (fn: (tx: any) => Promise<unknown>) => fn({
+    $transaction: async <T>(fn: (tx: { product: { create: (args: unknown) => Promise<unknown> }; auditEvent: { create: (args: unknown) => Promise<unknown> } }) => Promise<T>) => fn({
       product: {
         create: async () => {
           throw new Prisma.PrismaClientKnownRequestError("Unique constraint failed", { code: "P2002", clientVersion: "test" } as never);

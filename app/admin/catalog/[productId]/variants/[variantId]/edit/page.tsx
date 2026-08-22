@@ -1,0 +1,39 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { prisma } from "@/lib/prisma";
+import { requireAdmin } from "@/lib/admin/auth/authorize";
+import { requireAdminPermission, ADMIN_PERMISSIONS } from "@/lib/admin/auth/permissions";
+import { adminCatalogRepository } from "@/lib/admin/catalog/repository";
+import { AdminVariantForm } from "@/components/admin/AdminVariantForm";
+
+export const dynamic = "force-dynamic";
+
+export default async function EditVariantPage({ params }: { params: Promise<{ productId: string; variantId: string }> }) {
+  const principal = await requireAdmin();
+  requireAdminPermission(principal, ADMIN_PERMISSIONS.CATALOG_VARIANTS_UPDATE);
+  const { productId, variantId } = await params;
+  const [product, variant] = await Promise.all([
+    adminCatalogRepository.detail(productId).catch(() => null),
+    prisma.productVariant.findUnique({ where: { id: variantId }, select: { id: true, productId: true, sku: true, color: true, size: true, priceCents: true, version: true } }).catch(() => null),
+  ]);
+  if (!product || !variant || variant.productId !== product.id) notFound();
+  const [inventoryTransactions, purchaseReceiptLines, orderItems] = await Promise.all([
+    prisma.inventoryTransaction.count({ where: { productVariantId: variant.id } }),
+    prisma.purchaseReceiptLine.count({ where: { productVariantId: variant.id } }),
+    prisma.orderItem.count({ where: { productVariantId: variant.id } }),
+  ]);
+  const skuLocked = inventoryTransactions > 0 || purchaseReceiptLines > 0 || orderItems > 0;
+  return (
+    <div className="shell page-wrap">
+      <Link href={`/admin/catalog/${product.id}`}>← Product</Link>
+      <h1>Edit variant</h1>
+      <p>{product.name}</p>
+      <AdminVariantForm
+        csrfToken={principal.csrfToken}
+        productId={product.id}
+        mode="edit"
+        variant={{ id: variant.id, sku: variant.sku, color: variant.color, size: variant.size, priceCents: variant.priceCents, version: variant.version, skuLocked }}
+      />
+    </div>
+  );
+}

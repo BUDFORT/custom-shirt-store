@@ -7,6 +7,8 @@ export const ADMIN_PERMISSIONS = {
   CATALOG_READ: "catalog:read",
   CATALOG_CREATE: "catalog:create",
   CATALOG_UPDATE: "catalog:update",
+  CATALOG_VARIANTS_CREATE: "catalog:variants:create",
+  CATALOG_VARIANTS_UPDATE: "catalog:variants:update",
   CUSTOMIZATION_READ: "customization:read",
   ARTWORK_READ: "artwork:read",
   ORDERS_READ: "orders:read",
