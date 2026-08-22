@@ -3,12 +3,14 @@ import { AdminAuthError } from "./errors.ts";
 import type { AdminPrincipal } from "./types.ts";
 
 export const ADMIN_PERMISSIONS = {
+  DASHBOARD_READ: "dashboard:read",
+  CATALOG_READ: "catalog:read",
+  CATALOG_CREATE: "catalog:create",
+  CUSTOMIZATION_READ: "customization:read",
+  ARTWORK_READ: "artwork:read",
   ORDERS_READ: "orders:read",
   ORDERS_FULFILL: "orders:fulfill",
-  CATALOG_READ: "catalog:read",
-  CATALOG_WRITE: "catalog:write",
-  CUSTOMIZATION_ADMIN: "customization:admin",
-  ARTWORK_READ: "artwork:read",
+  ORDERS_ARTIFACTS_READ: "orders:artifacts:read",
   PRODUCTION_ADMIN: "production:admin",
   INVENTORY_ADMIN: "inventory:admin",
   INVENTORY_READ: "inventory:read",
@@ -17,14 +19,24 @@ export const ADMIN_PERMISSIONS = {
   INVENTORY_RETURNS: "inventory:returns",
   INVENTORY_DAMAGE: "inventory:damage",
   INVENTORY_RECONCILE: "inventory:reconcile",
+  PURCHASING_READ: "purchasing:read",
+  PURCHASING_RECEIVE: "purchasing:receive",
+  CUSTOMIZATION_ADMIN: "customization:admin",
   SETTINGS_ADMIN: "settings:admin",
 } as const;
 export type AdminPermission = typeof ADMIN_PERMISSIONS[keyof typeof ADMIN_PERMISSIONS];
 
+const ROLE_PERMISSION_MAP: Record<AdminPrincipal["role"], ReadonlySet<AdminPermission>> = {
+  ADMIN: new Set(Object.values(ADMIN_PERMISSIONS)),
+};
+
+export function resolveAdminPermissions(principal: AdminPrincipal): ReadonlySet<AdminPermission> {
+  return ROLE_PERMISSION_MAP[principal.role] ?? new Set();
+}
+
 /** Existing ADMIN sessions retain full access while configurable role bundles are introduced. */
 export function hasAdminPermission(principal: AdminPrincipal, permission: AdminPermission): boolean {
-  void permission;
-  return principal.role === "ADMIN";
+  return resolveAdminPermissions(principal).has(permission);
 }
 
 export function requireAdminPermission(principal: AdminPrincipal, permission: AdminPermission): void {

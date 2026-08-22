@@ -5,6 +5,7 @@ import { AdminLogoutButton } from "@/components/admin/AdminLogoutButton";
 import { AdminOrderDesigns } from "@/components/admin/AdminOrderDesigns";
 import { FulfillmentTransitionForm } from "@/components/admin/FulfillmentTransitionForm";
 import { requireAdmin } from "@/lib/admin/auth/authorize";
+import { requireAdminPermission, ADMIN_PERMISSIONS } from "@/lib/admin/auth/permissions";
 import { adminOrdersRepository } from "@/lib/admin/orders/repository";
 import { fulfillmentLabel, nextFulfillmentStatus } from "@/lib/admin/orders/status";
 
@@ -21,6 +22,7 @@ function Address({ value }: { value: { recipient: string; line1: string; line2: 
 
 export default async function AdminOrderDetailPage({ params }: { params: Promise<{ orderId: string }> }) {
   const principal = await requireAdmin();
+  requireAdminPermission(principal, ADMIN_PERMISSIONS.ORDERS_READ);
   const { orderId } = await params;
   if (!/^[A-Za-z0-9_-]{8,64}$/.test(orderId)) notFound();
   let order;

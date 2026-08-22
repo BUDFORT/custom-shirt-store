@@ -216,6 +216,7 @@ model Product {
   categoryId                     String
   category                       Category                      @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   slug                           String                        @unique
+  version                        Int                           @default(1)
   name                           String
   description                    String
   fit                            String
