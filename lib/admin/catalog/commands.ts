@@ -1,6 +1,6 @@
 import "server-only";
 import { Prisma } from "../../generated/prisma/client.ts";
-import type { PrismaClient, ProductFamily, ProductShippingClass, ProductTaxClass } from "../../generated/prisma/client.ts";
+import type { PrismaClient, ProductFamily, ProductShippingClass, ProductStatus, ProductTaxClass } from "../../generated/prisma/client.ts";
 import type { AdminPrincipal } from "../auth/types.ts";
 import { AdminAuthError } from "../auth/errors.ts";
 import { recordAuditEvent } from "../audit.ts";
@@ -30,6 +30,21 @@ type CatalogUpdateInput = Readonly<{
   shippingClass?: ProductShippingClass;
   taxClass?: ProductTaxClass;
 }>;
+
+type ProductActivationReadiness = Readonly<{
+  ready: boolean;
+  blockers: readonly string[];
+  variantCount: number;
+  activeVariantCount: number;
+  activeVariantUsableCount: number;
+  imageCount: number;
+  productionMethodCount: number;
+  customizationEligible: boolean;
+  defaultTemplateAssigned: boolean;
+}>;
+
+type ProductLifecycleResult = Readonly<{ id: string; status: ProductStatus; version: number }>;
+type VariantLifecycleResult = Readonly<{ id: string; productId: string; status: "ACTIVE" | "DRAFT" | "DISCONTINUED"; version: number }>;
 
 const handlePattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const families = new Set<ProductFamily>(["APPAREL", "PRINTED_PACKAGING", "BANNER", "STICKER", "DTF_TRANSFER"]);
@@ -76,6 +91,60 @@ function safeText(value: string | undefined, max: number) {
   const trimmed = value.trim();
   if (trimmed.length > max) throw new AdminAuthError("INVALID_REQUEST", "Product description is invalid.", 400);
   return trimmed;
+}
+
+function toActivationReadiness(input: {
+  status: ProductStatus;
+  variantCount: number;
+  activeVariantCount: number;
+  activeVariantUsableCount: number;
+  imageCount: number;
+  productionMethodCount: number;
+  customizationEligible: boolean;
+  defaultTemplateAssigned: boolean;
+}): ProductActivationReadiness {
+  const blockers = [
+    input.activeVariantCount > 0 ? null : "Activate at least one variant.",
+    input.imageCount > 0 ? null : "Add at least one product image.",
+    input.productionMethodCount > 0 ? null : "Assign at least one production method.",
+    input.customizationEligible && input.activeVariantCount > input.activeVariantUsableCount ? "Assign a customization template to each active variant or set a default customization template." : null,
+  ].filter((item): item is string => item !== null);
+  return Object.freeze({
+    ready: input.status === "DRAFT" && blockers.length === 0,
+    blockers,
+    variantCount: input.variantCount,
+    activeVariantCount: input.activeVariantCount,
+    activeVariantUsableCount: input.activeVariantUsableCount,
+    imageCount: input.imageCount,
+    productionMethodCount: input.productionMethodCount,
+    customizationEligible: input.customizationEligible,
+    defaultTemplateAssigned: input.defaultTemplateAssigned,
+  });
+}
+
+export async function getProductActivationReadiness(database: CatalogDatabase, productId: string): Promise<ProductActivationReadiness | null> {
+  const product = await database.product.findUnique({
+    where: { id: productId },
+    select: {
+      id: true,
+      status: true,
+      customizationEligible: true,
+      defaultCustomizationTemplateId: true,
+      _count: { select: { variants: true, images: true, productionMethods: true } },
+      variants: { select: { status: true, customizationTemplateId: true }, take: 500 },
+    },
+  });
+  if (!product) return null;
+  return toActivationReadiness({
+    status: product.status,
+    variantCount: product._count.variants,
+    activeVariantCount: product.variants.filter((variant) => variant.status === "ACTIVE").length,
+    activeVariantUsableCount: product.customizationEligible ? product.variants.filter((variant) => variant.status === "ACTIVE" && (Boolean(product.defaultCustomizationTemplateId) || Boolean(variant.customizationTemplateId))).length : product.variants.filter((variant) => variant.status === "ACTIVE").length,
+    imageCount: product._count.images,
+    productionMethodCount: product._count.productionMethods,
+    customizationEligible: product.customizationEligible,
+    defaultTemplateAssigned: Boolean(product.defaultCustomizationTemplateId),
+  });
 }
 
 export async function createDraftProduct(database: CatalogDatabase, principal: AdminPrincipal, input: CatalogCreateInput) {
@@ -236,4 +305,145 @@ export async function updateProductBasics(database: CatalogDatabase, principal: 
     }
     throw new AdminAuthError("ADMIN_UNAVAILABLE", "The product could not be updated.", 503);
   }
+}
+
+export async function activateProduct(database: CatalogDatabase, principal: AdminPrincipal, input: { productId: string; expectedVersion: number }) {
+  try {
+    const productId = input.productId.trim();
+    if (!productId) throw new AdminAuthError("INVALID_REQUEST", "Product ID is invalid.", 400);
+    const expectedVersion = Number.isInteger(input.expectedVersion) && input.expectedVersion > 0 ? input.expectedVersion : NaN;
+    if (!Number.isInteger(expectedVersion) || expectedVersion < 1) throw new AdminAuthError("INVALID_REQUEST", "Product version is invalid.", 400);
+
+    return await database.$transaction(async (tx) => {
+      const current = await tx.product.findUnique({
+        where: { id: productId },
+        select: {
+          id: true,
+          status: true,
+          version: true,
+          customizationEligible: true,
+          defaultCustomizationTemplateId: true,
+        _count: { select: { variants: true, images: true, productionMethods: true } },
+          variants: { select: { status: true, customizationTemplateId: true }, take: 500 },
+        },
+      });
+      if (!current) throw new AdminAuthError("NOT_FOUND", "The product could not be found.", 404);
+      if (current.version !== expectedVersion) throw new AdminAuthError("STALE_PRODUCT", "This product changed after you opened it. Reload the latest version before saving.", 409);
+      if (current.status !== "DRAFT") throw new AdminAuthError("INVALID_REQUEST", "Only draft products can be activated.", 400);
+
+      const readiness = toActivationReadiness({
+        status: current.status,
+        variantCount: current._count.variants,
+        activeVariantCount: current.variants.filter((variant) => variant.status === "ACTIVE").length,
+        activeVariantUsableCount: current.customizationEligible ? current.variants.filter((variant) => variant.status === "ACTIVE" && (Boolean(current.defaultCustomizationTemplateId) || Boolean(variant.customizationTemplateId))).length : current.variants.filter((variant) => variant.status === "ACTIVE").length,
+        imageCount: current._count.images,
+        productionMethodCount: current._count.productionMethods,
+        customizationEligible: current.customizationEligible,
+        defaultTemplateAssigned: Boolean(current.defaultCustomizationTemplateId),
+      });
+      if (!readiness.ready) throw new AdminAuthError("INVALID_REQUEST", `Product is not ready for activation: ${readiness.blockers.join(" ")}`, 400);
+
+      const updated = await tx.product.updateMany({
+        where: { id: productId, version: expectedVersion, status: "DRAFT" },
+        data: { status: "ACTIVE", version: { increment: 1 } },
+      });
+      if (updated.count !== 1) throw new AdminAuthError("STALE_PRODUCT", "This product changed after you opened it. Reload the latest version before saving.", 409);
+
+      const nextVersion = expectedVersion + 1;
+      await recordAuditEvent(tx as never, principal, {
+        action: "catalog.product_activated",
+        resourceType: "Product",
+        resourceId: productId,
+        metadata: { productId, previousVersion: expectedVersion, newVersion: nextVersion },
+      });
+
+      return Object.freeze({ id: productId, status: "ACTIVE" as const, version: nextVersion });
+    });
+  } catch (error) {
+    if (error instanceof AdminAuthError) throw error;
+    throw new AdminAuthError("ADMIN_UNAVAILABLE", "The product could not be activated.", 503);
+  }
+}
+
+async function transitionProductStatus(database: CatalogDatabase, principal: AdminPrincipal, input: { productId: string; expectedVersion: number; expectedCurrentStatus: ProductStatus; nextStatus: ProductStatus; auditAction: string; successErrorMessage: string; }) {
+  try {
+    const productId = input.productId.trim();
+    if (!productId) throw new AdminAuthError("INVALID_REQUEST", "Product ID is invalid.", 400);
+    const expectedVersion = Number.isInteger(input.expectedVersion) && input.expectedVersion > 0 ? input.expectedVersion : NaN;
+    if (!Number.isInteger(expectedVersion) || expectedVersion < 1) throw new AdminAuthError("INVALID_REQUEST", "Product version is invalid.", 400);
+
+    return await database.$transaction(async (tx) => {
+      const current = await tx.product.findUnique({ where: { id: productId }, select: { id: true, status: true, version: true } });
+      if (!current) throw new AdminAuthError("NOT_FOUND", "The product could not be found.", 404);
+      if (current.version !== expectedVersion) throw new AdminAuthError("STALE_PRODUCT", "This product changed after you opened it. Reload the latest version before saving.", 409);
+      if (current.status !== input.expectedCurrentStatus) throw new AdminAuthError("INVALID_REQUEST", `Only ${input.expectedCurrentStatus.toLowerCase()} products can be ${input.nextStatus.toLowerCase()}.`, 400);
+
+      const updated = await tx.product.updateMany({ where: { id: productId, version: expectedVersion, status: input.expectedCurrentStatus }, data: { status: input.nextStatus, version: { increment: 1 } } });
+      if (updated.count !== 1) throw new AdminAuthError("STALE_PRODUCT", "This product changed after you opened it. Reload the latest version before saving.", 409);
+
+      const nextVersion = expectedVersion + 1;
+      await recordAuditEvent(tx as never, principal, {
+        action: input.auditAction,
+        resourceType: "Product",
+        resourceId: productId,
+        metadata: { productId, previousStatus: input.expectedCurrentStatus, newStatus: input.nextStatus, previousVersion: expectedVersion, newVersion: nextVersion },
+      });
+      return Object.freeze({ id: productId, status: input.nextStatus, version: nextVersion }) as ProductLifecycleResult;
+    });
+  } catch (error) {
+    if (error instanceof AdminAuthError) throw error;
+    throw new AdminAuthError("ADMIN_UNAVAILABLE", input.successErrorMessage, 503);
+  }
+}
+
+export async function archiveProduct(database: CatalogDatabase, principal: AdminPrincipal, input: { productId: string; expectedVersion: number }) {
+  return transitionProductStatus(database, principal, { ...input, expectedCurrentStatus: "ACTIVE", nextStatus: "ARCHIVED", auditAction: "catalog.product_archived", successErrorMessage: "The product could not be archived." });
+}
+
+export async function restoreProductToDraft(database: CatalogDatabase, principal: AdminPrincipal, input: { productId: string; expectedVersion: number }) {
+  return transitionProductStatus(database, principal, { ...input, expectedCurrentStatus: "ARCHIVED", nextStatus: "DRAFT", auditAction: "catalog.product_restored", successErrorMessage: "The product could not be restored." });
+}
+
+async function transitionVariantStatus(
+  database: CatalogDatabase,
+  principal: AdminPrincipal,
+  input: { productId: string; variantId: string; expectedVersion: number; expectedCurrentStatuses: readonly ("ACTIVE" | "DRAFT" | "DISCONTINUED")[]; nextStatus: "ACTIVE" | "DISCONTINUED"; auditAction: string; successErrorMessage: string; },
+) {
+  try {
+    const productId = input.productId.trim();
+    const variantId = input.variantId.trim();
+    if (!productId || !variantId) throw new AdminAuthError("INVALID_REQUEST", "Variant identity is invalid.", 400);
+    const expectedVersion = Number.isInteger(input.expectedVersion) && input.expectedVersion > 0 ? input.expectedVersion : NaN;
+    if (!Number.isInteger(expectedVersion) || expectedVersion < 1) throw new AdminAuthError("INVALID_REQUEST", "Variant version is invalid.", 400);
+
+    return await database.$transaction(async (tx) => {
+      const current = await tx.productVariant.findUnique({ where: { id: variantId }, select: { id: true, productId: true, status: true, version: true } });
+      if (!current || current.productId !== productId) throw new AdminAuthError("NOT_FOUND", "The variant could not be found.", 404);
+      if (current.version !== expectedVersion) throw new AdminAuthError("STALE_VARIANT", "This variant changed after you opened it. Reload the latest version before saving.", 409);
+      if (!input.expectedCurrentStatuses.includes(current.status as (typeof input.expectedCurrentStatuses)[number])) throw new AdminAuthError("INVALID_REQUEST", `Only ${input.expectedCurrentStatuses.map((status) => status.toLowerCase()).join(" or ")} variants can be ${input.nextStatus.toLowerCase()}.`, 400);
+
+      const updated = await tx.productVariant.updateMany({ where: { id: variantId, productId, version: expectedVersion, status: { in: [...input.expectedCurrentStatuses] } }, data: { status: input.nextStatus, version: { increment: 1 } } });
+      if (updated.count !== 1) throw new AdminAuthError("STALE_VARIANT", "This variant changed after you opened it. Reload the latest version before saving.", 409);
+
+      const nextVersion = expectedVersion + 1;
+      await recordAuditEvent(tx as never, principal, {
+        action: input.auditAction,
+        resourceType: "ProductVariant",
+        resourceId: variantId,
+        metadata: { productId, variantId, previousStatus: current.status, newStatus: input.nextStatus, previousVersion: expectedVersion, newVersion: nextVersion },
+      });
+      return Object.freeze({ id: variantId, productId, status: input.nextStatus, version: nextVersion }) as VariantLifecycleResult;
+    });
+  } catch (error) {
+    if (error instanceof AdminAuthError) throw error;
+    throw new AdminAuthError("ADMIN_UNAVAILABLE", input.successErrorMessage, 503);
+  }
+}
+
+export async function activateVariant(database: CatalogDatabase, principal: AdminPrincipal, input: { productId: string; variantId: string; expectedVersion: number }) {
+  return transitionVariantStatus(database, principal, { ...input, expectedCurrentStatuses: ["DRAFT", "DISCONTINUED"], nextStatus: "ACTIVE", auditAction: "catalog.variant_activated", successErrorMessage: "The variant could not be activated." });
+}
+
+export async function deactivateVariant(database: CatalogDatabase, principal: AdminPrincipal, input: { productId: string; variantId: string; expectedVersion: number }) {
+  return transitionVariantStatus(database, principal, { ...input, expectedCurrentStatuses: ["ACTIVE"], nextStatus: "DISCONTINUED", auditAction: "catalog.variant_deactivated", successErrorMessage: "The variant could not be deactivated." });
 }

@@ -8,7 +8,7 @@ type VariantDatabase = Readonly<{
   product: Readonly<{ findUnique: (args: unknown) => Promise<{ id: string } | null> }>;
   productVariant: Readonly<{
     create: (args: unknown) => Promise<{ id: string; productId: string; sku: string; color: string; size: string; priceCents: number; version: number }>;
-    findUnique: (args: unknown) => Promise<{ id: string; productId: string; sku: string; version: number; color: string; size: string; priceCents: number } | null>;
+    findUnique: (args: unknown) => Promise<{ id: string; productId: string; sku: string; version: number; color: string; size: string; priceCents: number; status: "DRAFT" | "ACTIVE" | "DISCONTINUED" } | null>;
     updateMany: (args: unknown) => Promise<{ count: number }>;
   }>;
   inventoryTransaction: Readonly<{ count: (args: unknown) => Promise<number> }>;
@@ -33,6 +33,8 @@ type UpdateVariantInput = Readonly<{
   size: string;
   priceCents: number;
 }>;
+
+type VariantLifecycleResult = Readonly<{ id: string; productId: string; status: "ACTIVE" | "DRAFT" | "DISCONTINUED"; version: number }>;
 
 function normalizeText(value: string, max: number, label: string) {
   const text = value.trim();
@@ -60,6 +62,49 @@ function toConflict(message = "This variant changed after you opened it. Reload 
 
 function duplicateHandleError(message = "A variant with this SKU already exists.") {
   return new AdminAuthError("DUPLICATE_SKU", message, 409);
+}
+
+async function transitionVariantStatus(
+  database: VariantDatabase,
+  principal: AdminPrincipal,
+  input: { productId: string; variantId: string; expectedVersion: number; expectedCurrentStatuses: readonly ("ACTIVE" | "DRAFT" | "DISCONTINUED")[]; nextStatus: "ACTIVE" | "DISCONTINUED"; auditAction: string; successErrorMessage: string; },
+) {
+  try {
+    const productId = input.productId.trim();
+    const variantId = input.variantId.trim();
+    if (!productId || !variantId) throw new AdminAuthError("INVALID_REQUEST", "Variant identity is invalid.", 400);
+    if (!Number.isInteger(input.expectedVersion) || input.expectedVersion < 1) throw new AdminAuthError("INVALID_REQUEST", "Variant version is invalid.", 400);
+
+    return await database.$transaction(async (tx) => {
+      const current = await tx.productVariant.findUnique({ where: { id: variantId }, select: { id: true, productId: true, status: true, version: true } });
+      if (!current || current.productId !== productId) throw new AdminAuthError("NOT_FOUND", "The variant could not be found.", 404);
+      if (current.version !== input.expectedVersion) throw new AdminAuthError("STALE_VARIANT", "This variant changed after you opened it. Reload the latest version before saving.", 409);
+      if (!input.expectedCurrentStatuses.includes(current.status as (typeof input.expectedCurrentStatuses)[number])) throw new AdminAuthError("INVALID_REQUEST", `Only ${input.expectedCurrentStatuses.map((status) => status.toLowerCase()).join(" or ")} variants can be ${input.nextStatus.toLowerCase()}.`, 400);
+
+      const updated = await tx.productVariant.updateMany({ where: { id: variantId, productId, version: input.expectedVersion, status: { in: [...input.expectedCurrentStatuses] } }, data: { status: input.nextStatus, version: { increment: 1 } } });
+      if (updated.count !== 1) throw new AdminAuthError("STALE_VARIANT", "This variant changed after you opened it. Reload the latest version before saving.", 409);
+
+      const nextVersion = input.expectedVersion + 1;
+      await recordAuditEvent(tx as never, principal, {
+        action: input.auditAction,
+        resourceType: "ProductVariant",
+        resourceId: variantId,
+        metadata: { productId, variantId, previousStatus: current.status, newStatus: input.nextStatus, previousVersion: input.expectedVersion, newVersion: nextVersion },
+      });
+      return Object.freeze({ id: variantId, productId, status: input.nextStatus, version: nextVersion }) as VariantLifecycleResult;
+    });
+  } catch (error) {
+    if (error instanceof AdminAuthError) throw error;
+    throw new AdminAuthError("ADMIN_UNAVAILABLE", input.successErrorMessage, 503);
+  }
+}
+
+export async function activateVariant(database: VariantDatabase, principal: AdminPrincipal, input: { productId: string; variantId: string; expectedVersion: number }) {
+  return transitionVariantStatus(database, principal, { ...input, expectedCurrentStatuses: ["DRAFT", "DISCONTINUED"], nextStatus: "ACTIVE", auditAction: "catalog.variant_activated", successErrorMessage: "The variant could not be activated." });
+}
+
+export async function deactivateVariant(database: VariantDatabase, principal: AdminPrincipal, input: { productId: string; variantId: string; expectedVersion: number }) {
+  return transitionVariantStatus(database, principal, { ...input, expectedCurrentStatuses: ["ACTIVE"], nextStatus: "DISCONTINUED", auditAction: "catalog.variant_deactivated", successErrorMessage: "The variant could not be deactivated." });
 }
 
 export async function createProductVariant(database: VariantDatabase, principal: AdminPrincipal, input: CreateVariantInput) {
