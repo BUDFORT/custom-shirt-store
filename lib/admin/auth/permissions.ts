@@ -32,6 +32,7 @@ export const ADMIN_PERMISSIONS = {
   PRODUCTION_ADMIN: "production:admin",
   INVENTORY_ADMIN: "inventory:admin",
   INVENTORY_READ: "inventory:read",
+  INVENTORY_INITIALIZE: "inventory:initialize",
   INVENTORY_RECEIVE: "inventory:receive",
   INVENTORY_ADJUST: "inventory:adjust",
   INVENTORY_RETURNS: "inventory:returns",
