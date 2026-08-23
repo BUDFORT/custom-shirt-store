@@ -5,6 +5,11 @@ import type { AdminPrincipal } from "./types.ts";
 export const ADMIN_PERMISSIONS = {
   DASHBOARD_READ: "dashboard:read",
   CATALOG_READ: "catalog:read",
+  CATALOG_CATEGORIES_READ: "catalog:categories:read",
+  CATALOG_CATEGORIES_CREATE: "catalog:categories:create",
+  CATALOG_CATEGORIES_UPDATE: "catalog:categories:update",
+  CATALOG_CATEGORIES_ARCHIVE: "catalog:categories:archive",
+  CATALOG_CATEGORIES_RESTORE: "catalog:categories:restore",
   CATALOG_CREATE: "catalog:create",
   CATALOG_UPDATE: "catalog:update",
   CATALOG_ACTIVATE: "catalog:activate",

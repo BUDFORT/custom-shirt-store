@@ -3,7 +3,7 @@ import type { FormEvent } from "react";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 
-type CategoryOption = { id: string; name: string; slug: string };
+type CategoryOption = { id: string; name: string; slug: string; status: "ACTIVE" | "ARCHIVED" };
 type Props = {
   csrfToken: string;
   categories: CategoryOption[];
@@ -76,7 +76,7 @@ export function AdminCatalogCreateForm({ csrfToken, categories, defaultHandle }:
         Category
         <select name="categoryId" required defaultValue="">
           <option value="" disabled>Select a category</option>
-          {categories.map((category) => <option key={category.id} value={category.id}>{category.name} ({category.slug})</option>)}
+          {categories.map((category) => <option key={category.id} value={category.id}>{category.name} ({category.slug}){category.status === "ARCHIVED" ? " [archived]" : ""}</option>)}
         </select>
       </label>
       <label>

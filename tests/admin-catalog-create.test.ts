@@ -17,11 +17,11 @@ test("catalog create route requires permission before mutation and exposes only 
   assert.ok(route.indexOf("requireAdminApiPermission") < route.indexOf("createDraftProduct"));
   assert.match(form, /Save Draft/);
   assert.match(form, /The product will always be created as DRAFT/);
-  assert.doesNotMatch(form, /\bACTIVE\b|Add Variant|Archive|Restore|Activate|Publish/);
+  assert.doesNotMatch(form, /Add Variant|Archive|Restore|Activate|Publish/);
 });
 
 test("createDraftProduct creates a draft product, version 1, and a single audit event", async () => {
-  const category = { id: "cat_1", name: "Packaging", slug: "packaging" };
+  const category = { id: "cat_1", name: "Packaging", slug: "packaging", status: "ACTIVE" };
   const createCalls: unknown[] = [];
   const auditCalls: unknown[] = [];
   const db = {
@@ -79,7 +79,7 @@ test("createDraftProduct creates a draft product, version 1, and a single audit 
 test("createDraftProduct rejects invalid handles, categories, families, and duplicate handles safely", async () => {
   const baseDb = {
     category: {
-      findUnique: async () => ({ id: "cat_1" }),
+      findUnique: async () => ({ id: "cat_1", status: "ACTIVE" }),
     },
     $transaction: async (fn: (tx: unknown) => Promise<unknown>) => fn({
       product: { create: async () => ({ id: "prod_1" }) },
@@ -115,7 +115,7 @@ test("createDraftProduct rejects invalid handles, categories, families, and dupl
 
   const duplicateDb = {
     category: {
-      findUnique: async () => ({ id: "cat_1" }),
+      findUnique: async () => ({ id: "cat_1", status: "ACTIVE" }),
     },
     $transaction: async <T>(fn: (tx: { product: { create: (args: unknown) => Promise<unknown> }; auditEvent: { create: (args: unknown) => Promise<unknown> } }) => Promise<T>) => fn({
       product: {

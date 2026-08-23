@@ -61,7 +61,7 @@ test("catalog edit route requires update permission and exposes only edit contro
 });
 
 test("updateProductBasics updates approved fields, increments version, and writes one audit event", async () => {
-  const category = { id: "cat_2" };
+  const category = { id: "cat_2", status: "ACTIVE" as const };
   const updateCalls: unknown[] = [];
   const auditCalls: unknown[] = [];
   const db: CatalogDbMock = {
@@ -103,7 +103,7 @@ test("updateProductBasics updates approved fields, increments version, and write
 });
 
 test("updateProductBasics toggles customization eligibility in both directions", async () => {
-  const category = { id: "cat_2" };
+  const category = { id: "cat_2", status: "ACTIVE" as const };
   const auditCalls: unknown[] = [];
   const updateCalls: unknown[] = [];
   const db: CatalogDbMock = {
@@ -161,13 +161,13 @@ test("updateProductBasics toggles customization eligibility in both directions",
 
 test("updateProductBasics rejects stale writes, duplicate handles, and non-draft handle changes", async () => {
   const staleDb: CatalogDbMock = {
-    category: { findUnique: async () => ({ id: "cat_1" }) },
+    category: { findUnique: async () => ({ id: "cat_1", status: "ACTIVE" as const }) },
     $transaction: async <T>(fn: (tx: CatalogTx) => Promise<T>) => fn({
       product: {
         findUnique: async () => ({ id: "prod_1", slug: "draft-product", version: 2, status: "DRAFT", categoryId: "cat_1", name: "Old", description: "", customizationEligible: false, shippingClass: "UNSUPPORTED", taxClass: "UNSUPPORTED", productFamily: "APPAREL" }),
         updateMany: async () => ({ count: 0 }),
       },
-      category: { findUnique: async () => ({ id: "cat_1" }) },
+      category: { findUnique: async () => ({ id: "cat_1", status: "ACTIVE" as const }) },
       auditEvent: { create: async () => ({}) },
     }),
   };
@@ -182,13 +182,13 @@ test("updateProductBasics rejects stale writes, duplicate handles, and non-draft
   }), /changed after you opened it/);
 
   const duplicateDb: CatalogDbMock = {
-    category: { findUnique: async () => ({ id: "cat_2" }) },
+    category: { findUnique: async () => ({ id: "cat_2", status: "ACTIVE" as const }) },
     $transaction: async <T>(fn: (tx: CatalogTx) => Promise<T>) => fn({
       product: {
         findUnique: async () => ({ id: "prod_1", slug: "draft-product", version: 1, status: "DRAFT", categoryId: "cat_1", name: "Old", description: "", customizationEligible: false, shippingClass: "UNSUPPORTED", taxClass: "UNSUPPORTED", productFamily: "APPAREL" }),
         updateMany: async () => { throw new Prisma.PrismaClientKnownRequestError("Unique constraint failed", { code: "P2002", clientVersion: "test" } as never); },
       },
-      category: { findUnique: async () => ({ id: "cat_2" }) },
+      category: { findUnique: async () => ({ id: "cat_2", status: "ACTIVE" as const }) },
       auditEvent: { create: async () => ({}) },
     }),
   };
@@ -203,13 +203,13 @@ test("updateProductBasics rejects stale writes, duplicate handles, and non-draft
   }), /already exists/);
 
   const activeHandleDb: CatalogDbMock = {
-    category: { findUnique: async () => ({ id: "cat_1" }) },
+    category: { findUnique: async () => ({ id: "cat_1", status: "ACTIVE" as const }) },
     $transaction: async <T>(fn: (tx: CatalogTx) => Promise<T>) => fn({
       product: {
         findUnique: async () => ({ id: "prod_1", slug: "active-product", version: 1, status: "ACTIVE", categoryId: "cat_1", name: "Old", description: "", customizationEligible: false, shippingClass: "UNSUPPORTED", taxClass: "UNSUPPORTED", productFamily: "APPAREL" }),
         updateMany: async () => ({ count: 1 }),
       },
-      category: { findUnique: async () => ({ id: "cat_1" }) },
+      category: { findUnique: async () => ({ id: "cat_1", status: "ACTIVE" as const }) },
       auditEvent: { create: async () => ({}) },
     }),
   };

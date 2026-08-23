@@ -152,8 +152,9 @@ export async function createDraftProduct(database: CatalogDatabase, principal: A
     const name = validateName(input.name);
     const slug = validateHandle(input.handle);
     const description = safeText(input.description, 2000) ?? "";
-    const category = await database.category.findUnique({ where: { id: input.categoryId }, select: { id: true } });
+    const category = await database.category.findUnique({ where: { id: input.categoryId }, select: { id: true, status: true } });
     if (!category) throw new AdminAuthError("INVALID_REQUEST", "Selected category was not found.", 400);
+    if (category.status !== "ACTIVE") throw new AdminAuthError("INVALID_REQUEST", "Selected category is archived.", 400);
     const productFamily = validateFamily(input.productFamily);
     const shippingClass = validateShippingClass(input.shippingClass);
     const taxClass = validateTaxClass(input.taxClass);
@@ -238,8 +239,11 @@ export async function updateProductBasics(database: CatalogDatabase, principal: 
       if (current.status !== "DRAFT" && nextSlug !== current.slug) {
         throw new AdminAuthError("INVALID_REQUEST", "Handle changes are only allowed while the product is a draft.", 400);
       }
-      const category = await tx.category.findUnique({ where: { id: input.categoryId }, select: { id: true } });
+      const category = await tx.category.findUnique({ where: { id: input.categoryId }, select: { id: true, status: true } });
       if (!category) throw new AdminAuthError("INVALID_REQUEST", "Selected category was not found.", 400);
+      if (category.status !== "ACTIVE" && current.categoryId !== category.id) {
+        throw new AdminAuthError("INVALID_REQUEST", "Selected category is archived.", 400);
+      }
 
       const updateData = {
         name,

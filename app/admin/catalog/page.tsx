@@ -25,7 +25,7 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
   }
   try {
     const result = await adminCatalogRepository.list(query);
-    return <div className="shell page-wrap"><AdminBreadcrumbs crumbs={[{ href: "/admin", label: "Admin" }, { label: "Catalog" }]} /><AdminPageHeader eyebrow="Internal operations" title="Catalog" description="Read-only product and variant information." actions={<><Link className="button button-light" href="/admin">Dashboard</Link>{hasAdminPermission(principal, ADMIN_PERMISSIONS.CATALOG_CREATE) ? <Link className="button" href="/admin/catalog/new">Create Product</Link> : null}</>} /><AdminCatalogFilters values={Object.fromEntries(params.entries())} /><AdminCatalogList {...result} /></div>;
+    return <div className="shell page-wrap"><AdminBreadcrumbs crumbs={[{ href: "/admin", label: "Admin" }, { label: "Catalog" }]} /><AdminPageHeader eyebrow="Internal operations" title="Catalog" description="Read-only product and variant information." actions={<><Link className="button button-light" href="/admin">Dashboard</Link>{hasAdminPermission(principal, ADMIN_PERMISSIONS.CATALOG_CATEGORIES_READ) ? <Link className="button button-light" href="/admin/catalog/categories">Categories</Link> : null}{hasAdminPermission(principal, ADMIN_PERMISSIONS.CATALOG_CREATE) ? <Link className="button" href="/admin/catalog/new">Create Product</Link> : null}</>} /><AdminCatalogFilters values={Object.fromEntries(params.entries())} /><AdminCatalogList {...result} /></div>;
   } catch {
     return <div className="shell page-wrap"><p className="admin-alert" role="alert">Catalog information is temporarily unavailable.</p></div>;
   }
