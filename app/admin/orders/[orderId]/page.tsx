@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { AdminBreadcrumbs } from "@/components/admin/AdminBreadcrumbs";
+import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
 import { AdminLogoutButton } from "@/components/admin/AdminLogoutButton";
 import { AdminOrderDesigns } from "@/components/admin/AdminOrderDesigns";
 import { FulfillmentTransitionForm } from "@/components/admin/FulfillmentTransitionForm";
@@ -34,7 +36,8 @@ export default async function AdminOrderDetailPage({ params }: { params: Promise
   if (!order) notFound();
   const next = nextFulfillmentStatus(order.fulfillmentStatus);
   return <div className="shell page-wrap admin-order-detail">
-    <header className="admin-page-header"><div><Link className="text-link" href="/admin/orders">← All orders</Link><p className="eyebrow">Verified order</p><h1>{order.orderNumber}</h1><p>Created {date(order.createdAt)}</p></div><AdminLogoutButton csrfToken={principal.csrfToken}/></header>
+    <AdminBreadcrumbs crumbs={[{ href: "/admin", label: "Admin" }, { href: "/admin/orders", label: "Orders" }, { label: order.orderNumber }]} />
+    <AdminPageHeader eyebrow="Verified order" title={order.orderNumber} description={`Created ${date(order.createdAt)}`} actions={<AdminLogoutButton csrfToken={principal.csrfToken}/>} />
     <section className="admin-summary-grid" aria-label="Order summary"><div><span>Payment</span><strong>{order.paymentStatus}</strong></div><div><span>Fulfillment</span><strong>{fulfillmentLabel(order.fulfillmentStatus)}</strong></div><div><span>Total</span><strong>{money(order.totals.totalCents, order.currency)}</strong></div><div><span>Items</span><strong>{order.items.reduce((sum, item) => sum + item.quantity, 0)}</strong></div></section>
     <section className="admin-detail-section"><h2>Fulfillment action</h2><FulfillmentTransitionForm orderNumber={order.orderNumber} current={order.fulfillmentStatus} next={next} version={order.version} csrfToken={principal.csrfToken}/></section>
     <AdminOrderDesigns orderId={orderId}/>

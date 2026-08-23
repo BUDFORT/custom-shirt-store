@@ -5,6 +5,8 @@ import { requireAdmin } from "@/lib/admin/auth/authorize";
 import { requireAdminPermission, ADMIN_PERMISSIONS } from "@/lib/admin/auth/permissions";
 import { adminCatalogRepository } from "@/lib/admin/catalog/repository";
 import { AdminCatalogEditForm } from "@/components/admin/AdminCatalogEditForm";
+import { AdminBreadcrumbs } from "@/components/admin/AdminBreadcrumbs";
+import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
 import { AdminWorkspaceNav } from "@/components/admin/AdminWorkspaceNav";
 
 export const dynamic = "force-dynamic";
@@ -18,28 +20,5 @@ export default async function CatalogEditPage({ params }: { params: Promise<{ pr
     prisma.category.findMany({ select: { id: true, name: true, slug: true }, orderBy: [{ name: "asc" }, { id: "asc" }], take: 100 }),
   ]);
   if (!product) notFound();
-  return (
-    <div className="shell page-wrap">
-      <p>
-        <Link href={`/admin/catalog/${product.id}`}>Catalog</Link> / Edit {product.name}
-      </p>
-      <header className="admin-page-header">
-        <div>
-          <p className="eyebrow">Catalog</p>
-          <h1>Edit product</h1>
-          <p>Update basic catalog fields and save a new product version.</p>
-        </div>
-        <div className="admin-actions">
-          <Link className="button button-light" href={`/admin/catalog/${product.id}`}>Back to Product</Link>
-        </div>
-      </header>
-      <AdminWorkspaceNav productId={product.id}/>
-      <AdminCatalogEditForm
-        product={product}
-        categories={categories}
-        csrfToken={principal.csrfToken}
-        canEditHandle={product.status === "DRAFT"}
-      />
-    </div>
-  );
+  return <div className="shell page-wrap"><AdminBreadcrumbs crumbs={[{ href: "/admin", label: "Admin" }, { href: "/admin/catalog", label: "Catalog" }, { href: `/admin/catalog/${product.id}`, label: product.name }, { label: "Edit" }]} /><AdminPageHeader eyebrow="Catalog" title={`Edit ${product.name}`} description="Update basic catalog fields and save a new product version." actions={<Link className="button button-light" href={`/admin/catalog/${product.id}`}>Return to Product</Link>} /><AdminWorkspaceNav productId={product.id}/><AdminCatalogEditForm product={product} categories={categories} csrfToken={principal.csrfToken} canEditHandle={product.status === "DRAFT"}/></div>;
 }

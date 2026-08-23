@@ -5,6 +5,8 @@ import { requireAdmin } from "@/lib/admin/auth/authorize";
 import { requireAdminPermission, ADMIN_PERMISSIONS } from "@/lib/admin/auth/permissions";
 import { adminCatalogRepository } from "@/lib/admin/catalog/repository";
 import { AdminVariantForm } from "@/components/admin/AdminVariantForm";
+import { AdminBreadcrumbs } from "@/components/admin/AdminBreadcrumbs";
+import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
 import { AdminWorkspaceNav } from "@/components/admin/AdminWorkspaceNav";
 
 export const dynamic = "force-dynamic";
@@ -24,18 +26,5 @@ export default async function EditVariantPage({ params }: { params: Promise<{ pr
     prisma.orderItem.count({ where: { productVariantId: variant.id } }),
   ]);
   const skuLocked = inventoryTransactions > 0 || purchaseReceiptLines > 0 || orderItems > 0;
-  return (
-    <div className="shell page-wrap">
-      <Link href={`/admin/catalog/${product.id}`}>← Product</Link>
-      <h1>Edit variant</h1>
-      <p>{product.name}</p>
-      <AdminWorkspaceNav productId={product.id}/>
-      <AdminVariantForm
-        csrfToken={principal.csrfToken}
-        productId={product.id}
-        mode="edit"
-        variant={{ id: variant.id, sku: variant.sku, color: variant.color, size: variant.size, priceCents: variant.priceCents, version: variant.version, skuLocked }}
-      />
-    </div>
-  );
+  return <div className="shell page-wrap"><AdminBreadcrumbs crumbs={[{ href: "/admin", label: "Admin" }, { href: "/admin/catalog", label: "Catalog" }, { href: `/admin/catalog/${product.id}`, label: product.name }, { label: "Edit Variant" }]} /><AdminPageHeader eyebrow="Catalog" title={`Edit ${variant.sku}`} description={product.name} actions={<Link className="button button-light" href={`/admin/catalog/${product.id}`}>Return to Product</Link>} /><AdminWorkspaceNav productId={product.id}/><AdminVariantForm csrfToken={principal.csrfToken} productId={product.id} mode="edit" variant={{ id: variant.id, sku: variant.sku, color: variant.color, size: variant.size, priceCents: variant.priceCents, version: variant.version, skuLocked }}/></div>;
 }
