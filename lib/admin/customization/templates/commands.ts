@@ -42,6 +42,11 @@ type UpdatePrintAreaInput = Readonly<{
   sortOrder: number;
 }>;
 
+type UpdateTemplateMockupsInput = Readonly<{
+  templateId: string;
+  customerMockups: unknown | null;
+}>;
+
 const templateKeyPattern = /^[A-Z0-9][A-Z0-9_-]{1,79}$/i;
 
 function asNumber(value: unknown, label: string) {
@@ -181,5 +186,35 @@ export async function updateCustomizationPrintArea(principal: AdminPrincipal, in
         sortOrder: input.sortOrder,
       },
     });
+  });
+}
+
+export async function updateCustomizationTemplateMockups(principal: AdminPrincipal, input: UpdateTemplateMockupsInput) {
+  return prisma.$transaction(async (tx) => {
+    await assertTemplateMutable(tx, input.templateId);
+    const current = await tx.productCustomizationTemplate.findUnique({
+      where: { id: input.templateId },
+      select: { id: true, customerMockups: true, version: true, defaultForProducts: { select: { id: true }, take: 1 }, overrideForVariants: { select: { id: true }, take: 1 }, designs: { select: { id: true }, take: 1 } },
+    });
+    if (!current) throw new AdminAuthError("NOT_FOUND", "Customization Template was not found.", 404);
+    if (current.defaultForProducts.length || current.overrideForVariants.length || current.designs.length) throw new AdminAuthError("CONFLICT", "Referenced template versions are immutable.", 409);
+    const nextMockups = input.customerMockups === null || input.customerMockups === undefined ? Prisma.JsonNull : (input.customerMockups as Prisma.InputJsonValue);
+    const updated = await tx.productCustomizationTemplate.update({
+      where: { id: input.templateId },
+      data: { customerMockups: nextMockups, version: { increment: 1 } },
+      select: { id: true, templateKey: true, version: true, customerMockups: true },
+    });
+    await recordAuditEvent(tx as never, principal, {
+      action: "customization.template_mockups_updated",
+      resourceType: "ProductCustomizationTemplate",
+      resourceId: updated.id,
+      metadata: {
+        templateId: updated.id,
+        templateKey: updated.templateKey,
+        previousVersion: current.version,
+        newVersion: updated.version,
+      },
+    });
+    return updated;
   });
 }

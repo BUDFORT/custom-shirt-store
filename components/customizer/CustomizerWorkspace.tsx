@@ -9,6 +9,7 @@ import { LayerSummary } from "./LayerSummary";
 import { useCustomizer } from "@/hooks/customizer/useCustomizer";
 import { commitHistory, createEditorHistory, redoHistory, transformsEqual, undoHistory } from "@/lib/customizer/history";
 import { alignLayer, duplicateLayer, removeLayer, reorderLayer, updateLayer } from "@/lib/customizer/state";
+import { resolveCustomizerSurface, resolveCustomizerSurfaces } from "@/lib/customizer/surfaces";
 import { shortcutForKey } from "@/lib/customizer/shortcuts";
 import { APPROVED_FONTS, type DesignState, type EditorTemplate, type LayerTransform } from "@/lib/customizer/types";
 import type { CatalogImage } from "@/lib/catalog/types";
@@ -44,6 +45,8 @@ export function CustomizerWorkspace({ product, variant, color, size, template, l
   const transformTransaction = useRef<TransformTransaction | null>(null);
 
   const area = template.printAreas.find((item) => item.printAreaKey === customizer.state.view) ?? template.printAreas[0];
+  const surfaces = useMemo(() => resolveCustomizerSurfaces(template), [template]);
+  const currentSurface = useMemo(() => resolveCustomizerSurface(template, area?.surfaceKey ?? "front"), [area?.surfaceKey, template]);
   const layers = customizer.state.placements[area?.printAreaKey ?? ""]?.layers ?? [];
   const active = layers.find((layer) => layer.id === selected);
 
@@ -137,7 +140,7 @@ export function CustomizerWorkspace({ product, variant, color, size, template, l
       <aside className="customize-tools" aria-label="Design controls">{mode === "edit" && <>
         <ArtworkUpload onUpload={customizer.upload} message={customizer.message} onMessage={customizer.setMessage} />
         <button className="button button-light" type="button" onClick={() => setSelected(customizer.addText())}>Add text</button>
-        <section className="customizer-panel"><p className="customizer-step">02</p><div><h2>Print area</h2><div className="customizer-view-toggle" role="group" aria-label="Print area">{template.printAreas.map((item) => <button key={item.printAreaKey} type="button" aria-pressed={customizer.state.view === item.printAreaKey} onClick={() => { customizer.setView(item.printAreaKey); setSelected(undefined); }}>{item.displayName}</button>)}</div><p>{area?.physicalWidthMm} × {area?.physicalHeightMm} mm</p></div></section>
+        <section className="customizer-panel"><p className="customizer-step">02</p><div><h2>Side</h2><div className="customizer-view-toggle" role="group" aria-label="Side">{surfaces.map((surface) => <button key={surface.key} type="button" aria-pressed={currentSurface.key === surface.key} onClick={() => { if (surface.printArea) customizer.setView(surface.printArea.printAreaKey); setSelected(undefined); }}>{surface.label}</button>)}</div><p>{area ? `${area.physicalWidthMm} × ${area.physicalHeightMm} mm` : ""}</p></div></section>
         <div className="customizer-toolbar customizer-history-toolbar" aria-label="History controls">
           <button type="button" onClick={undo} disabled={!history.past.length}>Undo</button><button type="button" onClick={redo} disabled={!history.future.length}>Redo</button>
         </div>
@@ -147,9 +150,9 @@ export function CustomizerWorkspace({ product, variant, color, size, template, l
         </div></details>
         {active && <section className="customizer-panel"><p className="customizer-step">03</p><div><h2>Selected layer</h2><label>Name<input value={active.name} maxLength={80} onChange={(event) => updateSelected({ name: event.target.value.slice(0, 80) })} /></label><label><input type="checkbox" checked={active.visible} onChange={(event) => updateSelected({ visible: event.target.checked })} /> Visible</label><label><input type="checkbox" checked={active.locked} onChange={(event) => updateSelected({ locked: event.target.checked })} /> Lock</label><label>Rotation<input type="number" min="0" max="359" value={active.transform.rotationDeg} onChange={(event) => commit(updateLayer(customizer.state, customizer.state.view, active.id, { transform: { ...active.transform, rotationDeg: Number(event.target.value) || 0 } }))} /></label>{active.type === "text" && <><label>Text<textarea value={active.text} maxLength={240} onChange={(event) => updateSelected({ text: event.target.value.slice(0, 240) })} /></label><label>Font<select value={active.fontId} onChange={(event) => updateSelected({ fontId: event.target.value as typeof active.fontId })}>{APPROVED_FONTS.map((font) => <option key={font.id} value={font.id}>{font.label}</option>)}</select></label><label>Size<input type="number" min="8" max="96" value={active.fontSize} onChange={(event) => updateSelected({ fontSize: Math.max(8, Math.min(96, Number(event.target.value) || 8)) })} /></label><label>Color<input type="color" value={active.color} onChange={(event) => updateSelected({ color: event.target.value })} /></label><label>Align<select value={active.textAlign} onChange={(event) => updateSelected({ textAlign: event.target.value as typeof active.textAlign })}><option value="left">Left</option><option value="center">Center</option><option value="right">Right</option></select></label></>}</div></section>}
         {active && <div className="selected-layer-actions"><button type="button" onClick={() => layerAction(active.id, "duplicate")}>Duplicate</button><button type="button" className="button-danger" onClick={() => layerAction(active.id, "delete")}>Delete</button></div>}
-        <LayerSummary view={area?.displayName ?? "Print area"} layers={layers} selectedId={selected} onSelect={setSelected} onAction={layerAction} />
+        <LayerSummary view={currentSurface.label} layers={layers} selectedId={selected} onSelect={setSelected} onAction={layerAction} />
       </>}</aside>
-      <ProductMockupCanvas productHandle={product.slug} color={color} size={size} template={template} view={area?.printAreaKey ?? ""} layers={layers} assetUrls={customizer.assetUrls} mode={mode} selectedId={selected} onSelect={setSelected} onTransformStart={startTransform} onTransformCancel={clearTransform} onTransform={finishTransform} />
+      <ProductMockupCanvas productHandle={product.slug} color={color} size={size} template={template} view={area?.printAreaKey ?? ""} surface={currentSurface} layers={layers} assetUrls={customizer.assetUrls} mode={mode} selectedId={selected} onSelect={setSelected} onTransformStart={startTransform} onTransformCancel={clearTransform} onTransform={finishTransform} />
     </div>
     <footer className="customize-footer-action"><Link className="button button-light" href={`/products/${product.slug}`}>Return to product</Link><div><CustomizerCartAction product={{ id: product.id, slug: product.slug }} variant={variant} state={customizer.state} onAssetBound={customizer.setServerAsset} /><p>Selected: {color} / {size}</p></div></footer>
   </div>;
