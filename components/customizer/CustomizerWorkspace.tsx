@@ -19,13 +19,14 @@ type TransformTransaction = Readonly<{ id: string; state: DesignState; transform
 
 const historyLimit = 40;
 
-export function CustomizerWorkspace({ product, variant, color, size, template, localDraftId }: {
+export function CustomizerWorkspace({ product, variant, color, size, template, localDraftId, savedDesignId }: {
   product: Product;
   variant: { id: string; color: string; size: string };
   color: string;
   size: string;
   template: EditorTemplate;
   localDraftId?: string;
+  savedDesignId?: string;
 }) {
   const context = useMemo(() => ({
     productId: product.id,
@@ -38,7 +39,7 @@ export function CustomizerWorkspace({ product, variant, color, size, template, l
     productFamily: template.productFamily,
     printAreaKeys: template.printAreas.map((item) => item.printAreaKey),
   }), [color, product.id, product.slug, size, template, variant.id]);
-  const customizer = useCustomizer(context, localDraftId);
+  const customizer = useCustomizer(context, localDraftId, savedDesignId);
   const [mode, setMode] = useState<"edit" | "preview">("edit");
   const [selected, setSelected] = useState<string>();
   const [history, setHistory] = useState(() => createEditorHistory<DesignState>());

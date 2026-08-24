@@ -5,6 +5,7 @@ import { addArtworkLayer, addTextLayer, bindServerAsset, createDesignState, sele
 import { createLocalCustomizerDraftId, isLocalCustomizerDraftId, loadArtworkAsset, loadStoredDraft, saveArtworkAsset, saveStoredDraft, shouldApplyDraftOperation, type LocalCustomizerDraftContext, type LocalCustomizerDraftId } from "@/lib/customizer/storage";
 import type { ArtworkLayer, DesignState, DesignView, LayerTransform } from "@/lib/customizer/types";
 import { validateArtworkFile } from "@/lib/customizer/validation";
+import type { AnyCanonicalDesignConfiguration } from "@/lib/designs/types";
 
 function imageRatio(file: File) {
   return new Promise<number>((resolve, reject) => {
@@ -17,7 +18,92 @@ function imageRatio(file: File) {
 
 function blank(context: LocalCustomizerDraftContext) { return createDesignState(context.productHandle, context.selectedColor, context.selectedSize,{id:context.templateId,version:context.templateVersion,productFamily:context.productFamily as DesignState["productFamily"],printAreas:context.printAreaKeys.map((printAreaKey)=>({printAreaKey}))}); }
 
-export function useCustomizer(context: LocalCustomizerDraftContext, requestedLocalDraftId?: string) {
+function fromSavedDesign(context: LocalCustomizerDraftContext, configuration: AnyCanonicalDesignConfiguration): DesignState {
+  const state = blank(context);
+  if (configuration.schemaVersion === 1) {
+    const placements = {
+      front: { layers: configuration.views.front.layers.map((layer) => layer.type === "text" ? {
+        id: crypto.randomUUID(),
+        type: "text",
+        name: layer.name ?? "Text",
+        visible: layer.visible ?? true,
+        locked: false,
+        transform: { x: layer.xBps / 100, y: layer.yBps / 100, width: layer.widthBps / 100, height: layer.heightBps / 100, rotationDeg: (layer.rotationBps ?? 0) / 100 },
+        text: layer.text,
+        fontId: layer.fontId,
+        fontSize: layer.fontSize,
+        color: layer.color,
+        textAlign: layer.textAlign,
+      } : {
+        id: crypto.randomUUID(),
+        type: "artwork",
+        name: layer.name ?? "Artwork",
+        visible: layer.visible ?? true,
+        locked: false,
+        transform: { x: layer.xBps / 100, y: layer.yBps / 100, width: layer.widthBps / 100, height: layer.heightBps / 100, rotationDeg: (layer.rotationBps ?? 0) / 100 },
+        assetId: layer.assetId,
+        mimeType: "image/png",
+        aspectRatio: 1,
+      }) },
+      back: { layers: configuration.views.back.layers.map((layer) => layer.type === "text" ? {
+        id: crypto.randomUUID(),
+        type: "text",
+        name: layer.name ?? "Text",
+        visible: layer.visible ?? true,
+        locked: false,
+        transform: { x: layer.xBps / 100, y: layer.yBps / 100, width: layer.widthBps / 100, height: layer.heightBps / 100, rotationDeg: (layer.rotationBps ?? 0) / 100 },
+        text: layer.text,
+        fontId: layer.fontId,
+        fontSize: layer.fontSize,
+        color: layer.color,
+        textAlign: layer.textAlign,
+      } : {
+        id: crypto.randomUUID(),
+        type: "artwork",
+        name: layer.name ?? "Artwork",
+        visible: layer.visible ?? true,
+        locked: false,
+        transform: { x: layer.xBps / 100, y: layer.yBps / 100, width: layer.widthBps / 100, height: layer.heightBps / 100, rotationDeg: (layer.rotationBps ?? 0) / 100 },
+        assetId: layer.assetId,
+        mimeType: "image/png",
+        aspectRatio: 1,
+      }) },
+    } satisfies DesignState["placements"];
+    return { ...state, placements };
+  }
+  const placements = Object.fromEntries(configuration.surfaces.map((surface) => [surface.printAreaKey, { layers: surface.layers.map((layer) => layer.type === "text" ? {
+    id: crypto.randomUUID(),
+    type: "text",
+    name: layer.name ?? "Text",
+    visible: layer.visible ?? true,
+    locked: false,
+    transform: { x: layer.xBps / 100, y: layer.yBps / 100, width: layer.widthBps / 100, height: layer.heightBps / 100, rotationDeg: (layer.rotationBps ?? 0) / 100 },
+    text: layer.text,
+    fontId: layer.fontId,
+    fontSize: layer.fontSize,
+    color: layer.color,
+    textAlign: layer.textAlign,
+  } : {
+    id: crypto.randomUUID(),
+    type: "artwork",
+    name: layer.name ?? "Artwork",
+    visible: layer.visible ?? true,
+    locked: false,
+    transform: { x: layer.xBps / 100, y: layer.yBps / 100, width: layer.widthBps / 100, height: layer.heightBps / 100, rotationDeg: (layer.rotationBps ?? 0) / 100 },
+    assetId: layer.assetId,
+    mimeType: "image/png",
+    aspectRatio: 1,
+  }) }])) as DesignState["placements"];
+  return { ...state, placements: placements as DesignState["placements"] };
+}
+
+function savedDesignAssetIds(configuration: AnyCanonicalDesignConfiguration) {
+  return configuration.schemaVersion === 1
+    ? [...configuration.views.front.layers, ...configuration.views.back.layers].filter((layer) => layer.type === "artwork").map((layer) => layer.assetId)
+    : configuration.surfaces.flatMap((surface) => surface.layers.filter((layer) => layer.type === "artwork").map((layer) => layer.assetId));
+}
+
+export function useCustomizer(context: LocalCustomizerDraftContext, requestedLocalDraftId?: string, savedDesignId?: string) {
   const [activeDraftId, setActiveDraftId] = useState<LocalCustomizerDraftId>(() => isLocalCustomizerDraftId(requestedLocalDraftId) ? requestedLocalDraftId : createLocalCustomizerDraftId());
   const [state, setState] = useState<DesignState>(() => blank(context));
   const [assetUrls, setAssetUrls] = useState<Record<string, string>>({});
@@ -46,6 +132,29 @@ export function useCustomizer(context: LocalCustomizerDraftContext, requestedLoc
     let active = true;
     revokeArtworkUrls();
     void (async () => {
+      if (savedDesignId) {
+        const response = await fetch(`/api/account/designs/${savedDesignId}`);
+        if (response.ok) {
+          const payload = await response.json() as { design: { configuration: AnyCanonicalDesignConfiguration } };
+          const next = fromSavedDesign(context, payload.design.configuration);
+          if (active && generation.current === currentGeneration) {
+            setState(next);
+            const assetIds = savedDesignAssetIds(payload.design.configuration);
+            const urlsByAsset: Record<string, string> = {};
+            await Promise.all(assetIds.map(async (assetId) => {
+              const assetResponse = await fetch(`/api/account/designs/${savedDesignId}/assets/${assetId}/content`);
+              if (!assetResponse.ok) return;
+              const blob = await assetResponse.blob();
+              const url = URL.createObjectURL(blob);
+              urls.current.add(url);
+              urlsByAsset[assetId] = url;
+            }));
+            if (active && generation.current === currentGeneration) setAssetUrls(urlsByAsset);
+            setHydrated(true);
+            return;
+          }
+        }
+      }
       const restored = await loadStoredDraft(activeDraftId, context);
       if (!active || generation.current !== currentGeneration) return;
       if (restored.kind === "context-mismatch") {
@@ -75,7 +184,7 @@ export function useCustomizer(context: LocalCustomizerDraftContext, requestedLoc
       if (active && generation.current === currentGeneration) setHydrated(true);
     })();
     return () => { active = false; };
-  }, [activeDraftId, contextKey, context, replaceDraftInUrl, revokeArtworkUrls]);
+  }, [activeDraftId, contextKey, context, replaceDraftInUrl, revokeArtworkUrls, savedDesignId]);
 
   useEffect(() => {
     if (!hydrated) return;
