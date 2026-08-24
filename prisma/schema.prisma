@@ -272,6 +272,8 @@ model OrderItem {
   productVariant             ProductVariant @relation(fields: [productVariantId], references: [id], onDelete: Restrict)
   designId                   String?
   design                     Design?        @relation(fields: [designId], references: [id], onDelete: Restrict)
+  designVersion              Int?
+  designSnapshot             Json?
   skuSnapshot                String
   productNameSnapshot        String
   variantDescriptionSnapshot String
@@ -287,41 +289,55 @@ model OrderItem {
 }
 
 model Design {
-  id               String          @id @default(cuid())
-  customerId       String?
-  customer         Customer?       @relation(fields: [customerId], references: [id], onDelete: SetNull)
-  productId        String
-  product          Product         @relation(fields: [productId], references: [id], onDelete: Restrict)
-  productVariantId String
-  productVariant   ProductVariant  @relation(fields: [productVariantId], references: [id], onDelete: Restrict)
-  status           DesignStatus    @default(DRAFT)
-  configuration    Json
-  previewImageKey  String?
-  version          Int             @default(1)
-  assets           UploadedAsset[]
-  orderItems       OrderItem[]
-  createdAt        DateTime        @default(now())
-  updatedAt        DateTime        @updatedAt
+  id                 String          @id @default(cuid())
+  customerId         String?
+  customer           Customer?       @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  productId          String
+  product            Product         @relation(fields: [productId], references: [id], onDelete: Restrict)
+  productVariantId   String
+  productVariant     ProductVariant  @relation(fields: [productVariantId], references: [id], onDelete: Restrict)
+  status             DesignStatus    @default(DRAFT)
+  configuration      Json
+  previewImageKey    String?
+  version            Int             @default(1)
+  ownerKeyHash       String?
+  designHash         String?
+  printSchemaVersion Int             @default(1)
+  lockedAt           DateTime?
+  assets             UploadedAsset[]
+  orderItems         OrderItem[]
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
 
+  @@unique([ownerKeyHash, designHash])
   @@index([customerId, updatedAt])
   @@index([productVariantId, status])
+  @@index([ownerKeyHash, status, updatedAt])
 }
 
 model UploadedAsset {
-  id          String      @id @default(cuid())
-  customerId  String?
-  customer    Customer?   @relation(fields: [customerId], references: [id], onDelete: SetNull)
-  designId    String?
-  design      Design?     @relation(fields: [designId], references: [id], onDelete: SetNull)
-  storageKey  String      @unique
-  fileName    String
-  contentType String
-  byteSize    Int
-  status      AssetStatus @default(PENDING)
-  createdAt   DateTime    @default(now())
-  updatedAt   DateTime    @updatedAt
+  id           String      @id @default(cuid())
+  customerId   String?
+  customer     Customer?   @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  designId     String?
+  design       Design?     @relation(fields: [designId], references: [id], onDelete: SetNull)
+  storageKey   String      @unique
+  fileName     String
+  contentType  String
+  byteSize     Int
+  status       AssetStatus @default(PENDING)
+  ownerKeyHash String?
+  sha256       String?
+  pixelWidth   Int?
+  pixelHeight  Int?
+  verifiedAt   DateTime?
+  expiresAt    DateTime?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
 
   @@index([customerId, createdAt])
   @@index([designId])
   @@index([status, createdAt])
+  @@index([ownerKeyHash, sha256])
+  @@index([status, expiresAt])
 }

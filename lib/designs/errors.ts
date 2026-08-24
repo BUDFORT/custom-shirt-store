@@ -1,0 +1,3 @@
+export type DesignErrorCode="DESIGNS_DISABLED"|"INVALID_REQUEST"|"UNAUTHORIZED"|"ASSET_UNAVAILABLE"|"DESIGN_UNAVAILABLE"|"STORAGE_UNAVAILABLE"|"DATABASE_UNAVAILABLE";
+export class DesignError extends Error{code:DesignErrorCode;status:number;constructor(code:DesignErrorCode,message:string,status:number){super(message);this.name="DesignError";this.code=code;this.status=status;}}
+export function safeDesignError(error:unknown){if(error instanceof DesignError)return error;console.error("Custom design operation failed.",error);return new DesignError("DATABASE_UNAVAILABLE","Custom design services are temporarily unavailable.",503);}

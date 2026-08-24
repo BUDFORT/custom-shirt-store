@@ -18,12 +18,14 @@ export function parseValidateAdd(value: unknown): ValidateAddRequest {
   const id = value.product.id; const slug = value.product.slug;
   if ((id !== undefined && !text(id)) || (slug !== undefined && !text(slug)) || (!id && !slug)) throw new CartValidationError("INVALID_REQUEST", "A product identifier is required.", 400);
   if (Number(value.requestedQuantity) + Number(value.currentCartQuantity) > 99) throw new CartValidationError("INSUFFICIENT_INVENTORY", "The resulting quantity exceeds the cart limit.", 409, 99);
-  return { product: { ...(id ? { id } : {}), ...(slug ? { slug } : {}) }, variantId:value.variantId, color:value.color, size:value.size, requestedQuantity:value.requestedQuantity, currentCartQuantity:value.currentCartQuantity };
+  if(value.designId!==undefined&&!text(value.designId))throw new CartValidationError("INVALID_REQUEST","The custom design reference is invalid.",400);
+  if(value.currentVariantQuantity!==undefined&&!quantity(value.currentVariantQuantity,true))throw new CartValidationError("INVALID_REQUEST","Review the selected variant quantity.",400);
+  return { product: { ...(id ? { id } : {}), ...(slug ? { slug } : {}) }, variantId:value.variantId,...(value.designId?{designId:value.designId}:{}), color:value.color, size:value.size, requestedQuantity:value.requestedQuantity, currentCartQuantity:value.currentCartQuantity,...(value.currentVariantQuantity!==undefined?{currentVariantQuantity:Number(value.currentVariantQuantity)}:{}) };
 }
 
 function parseItem(value: unknown): RevalidateItemRequest {
   if (!object(value) || !text(value.clientItemId) || !quantity(value.quantity)) throw new CartValidationError("INVALID_REQUEST", "A cart item is invalid.", 400);
-  if (value.storageVersion === 2 && text(value.variantId) && Number.isInteger(value.previousUnitPriceCents) && Number(value.previousUnitPriceCents) >= 0) return { clientItemId:value.clientItemId, storageVersion:2, variantId:value.variantId, quantity:value.quantity, previousUnitPriceCents:Number(value.previousUnitPriceCents) };
+  if (value.storageVersion === 2 && text(value.variantId) && (value.designId===undefined||text(value.designId)) && Number.isInteger(value.previousUnitPriceCents) && Number(value.previousUnitPriceCents) >= 0) return { clientItemId:value.clientItemId, storageVersion:2, variantId:value.variantId,...(value.designId?{designId:value.designId}:{}), quantity:value.quantity, previousUnitPriceCents:Number(value.previousUnitPriceCents) };
   if (value.storageVersion === 1 && text(value.productSlug) && text(value.color) && text(value.size)) return { clientItemId:value.clientItemId, storageVersion:1, productSlug:value.productSlug, color:value.color, size:value.size, quantity:value.quantity };
   throw new CartValidationError("INVALID_REQUEST", "A cart item is invalid.", 400);
 }
