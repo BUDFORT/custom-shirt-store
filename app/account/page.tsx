@@ -31,6 +31,7 @@ export default async function AccountPage() {
           </div>
         </dl>
         <div className="auth-actions">
+          <Link className="button button-dark" href="/account/orders">Orders</Link>
           <Link className="button button-dark" href="/account/designs">My Designs</Link>
           <SignOutButton redirectTo="/" />
           <Link className="button" href="/products">Continue shopping</Link>
