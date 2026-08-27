@@ -16,7 +16,7 @@ export type CheckoutFoundationDependencies = {
 };
 export function createCheckoutFoundationService(dependencies: CheckoutFoundationDependencies) {
   const now = dependencies.now ?? (() => new Date());
-  return { async prepare(raw: unknown,context?:{ownerKeyHash?:string}): Promise<CheckoutSessionDto> {
+  return { async prepare(raw: unknown,context?:{ownerKeyHash?:string;customerId?:string|null}): Promise<CheckoutSessionDto> {
     if (!dependencies.enabled()) throw new CheckoutError("CHECKOUT_DISABLED", "Checkout preparation is temporarily unavailable.", 503);
     const input = parsePrepareCheckout(raw);
     const registry = dependencies.registry();
@@ -26,7 +26,7 @@ export function createCheckoutFoundationService(dependencies: CheckoutFoundation
     const billingAddress: CheckoutAddressDto = input.billingAddress.sameAsShipping ? { ...shippingAddress } : { ...input.billingAddress.address };
     const pricing = await calculatePricing({ registry, customer: input.customer, shippingAddress, billingAddress, items: validated.items, discountCodes: input.discountCodes, requestedShippingServiceId: input.shippingSelection?.serviceId });
     const current = now();
-    const draft = createOrderDraft({ customer: input.customer, shippingAddress, billingAddress, items: validated.items, pricing, validatedAt: validated.validatedAt, now: current });
+    const draft = createOrderDraft({ cartId: input.cart.cartId, cartRevision: input.cart.cartRevision, customer: input.customer, shippingAddress, billingAddress, items: validated.items, pricing, validatedAt: validated.validatedAt, now: current, ...(context?.customerId ? { customerId: context.customerId } : {}) });
     return createCheckoutSession({ registry, draft, validatedAt: validated.validatedAt, now: current });
   } };
 }

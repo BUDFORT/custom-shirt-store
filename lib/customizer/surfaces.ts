@@ -14,7 +14,7 @@ function normalizeSurfaceKey(value: string) {
 
 function isFrontSurfaceKey(value: string) {
   const normalized = normalizeSurfaceKey(value);
-  return normalized === "front" || normalized.includes("front");
+  return normalized === "front" || normalized.includes("front") || normalized.includes("chest") || normalized.includes("left") || normalized.includes("right");
 }
 
 function isBackSurfaceKey(value: string) {

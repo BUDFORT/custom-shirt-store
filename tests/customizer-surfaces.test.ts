@@ -28,3 +28,18 @@ test("surface normalization does not expose raw surface labels to the selector c
   assert.equal(resolveCustomizerSurface(template, "FRONT").label, "Front");
   assert.equal(resolveCustomizerSurface(template, "back").label, "Back");
 });
+
+test("apparel print-area keys resolve to the configured Front surface", () => {
+  const apparel = {
+    ...template,
+    productFamily: "APPAREL" as const,
+    printAreas: [
+      { ...template.printAreas[0], printAreaKey: "left-chest-v1", displayName: "Left Chest", surfaceKey: "left-chest-v1" },
+      { ...template.printAreas[0], printAreaKey: "center-front-v1", displayName: "Center Front", surfaceKey: "center-front-v1" },
+    ],
+  };
+  const surfaces = resolveCustomizerSurfaces(apparel);
+  assert.equal(surfaces[0].printArea?.printAreaKey, "left-chest-v1");
+  assert.equal(surfaces[1].printArea, null);
+  assert.equal(resolveCustomizerSurface(apparel, "left-chest-v1").label, "Front");
+});

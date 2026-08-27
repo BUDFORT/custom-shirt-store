@@ -134,6 +134,8 @@ enum CheckoutIntentStatus {
   EXPIRED
   CANCELLED
   SESSION_CREATION_FAILED
+  ORDER_CREATED
+  REVIEW_REQUIRED
 }
 
 enum CheckoutIntentSource {
@@ -437,6 +439,7 @@ model Customer {
   orders    Order[]
   designs   Design[]
   assets    UploadedAsset[]
+  checkoutIntents CheckoutIntent[]
   createdAt DateTime        @default(now())
   updatedAt DateTime        @updatedAt
 
@@ -687,6 +690,10 @@ model CheckoutIntent {
   snapshotVersion         Int
   snapshot                Json
   snapshotHash            String
+  cartId                  String?
+  cartRevision            Int?
+  customerId              String?
+  customer                Customer?            @relation(fields: [customerId], references: [id], onDelete: SetNull)
   customerEmail           String
   currency                String
   subtotalCents           Int
@@ -697,6 +704,7 @@ model CheckoutIntent {
   correlationId           String               @unique
   idempotencyKeyHash      String               @unique
   stripeCheckoutSessionId String?              @unique
+  stripeCheckoutSessionExpiresAt DateTime?
   expiresAt               DateTime
   paymentRecord           PaymentRecord?
   events                  PaymentEvent[]
@@ -705,6 +713,9 @@ model CheckoutIntent {
 
   @@index([status, expiresAt])
   @@index([customerEmail, createdAt])
+  @@index([customerId])
+  @@index([cartId, cartRevision])
+  @@index([stripeCheckoutSessionExpiresAt])
   @@index([createdAt])
 }
 

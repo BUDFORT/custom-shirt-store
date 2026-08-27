@@ -14,7 +14,7 @@ const detailSelect = {
   merchandiseSubtotalAfterDiscountCents:true, shippingDestinationCountryCode:true, shippingDestinationRegion:true,
   taxCents:true, taxPolicyVersion:true, taxProvider:true, taxStatus:true, taxSnapshot:true, totalCents:true, stripeCheckoutSessionId:true, stripePaymentIntentId:true,
   shippingAddress:{select:addressSelect}, billingAddress:{select:addressSelect},
-  items:{select:{id:true,skuSnapshot:true,productNameSnapshot:true,variantDescriptionSnapshot:true,unitPriceCents:true,quantity:true,lineTotalCents:true},orderBy:{createdAt:"asc" as const}},
+  items:{select:{id:true,skuSnapshot:true,productNameSnapshot:true,variantDescriptionSnapshot:true,unitPriceCents:true,quantity:true,lineTotalCents:true,designId:true,designVersion:true,designSnapshot:true,assetReferences:{select:{id:true,sourceAssetId:true,sha256:true,sourceDesignId:true,sourceDesignVersion:true,designSnapshotHash:true,logicalKey:true}}},orderBy:{createdAt:"asc" as const}},
   paymentEvent:{select:{eventType:true,processedAt:true}},
   fulfillmentEvents:{select:{fromStatus:true,toStatus:true,actorSubject:true,orderVersion:true,createdAt:true},orderBy:{createdAt:"asc" as const}},
 } as const;
