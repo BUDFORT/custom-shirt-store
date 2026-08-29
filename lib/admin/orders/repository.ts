@@ -3,6 +3,7 @@ import type { Prisma } from "@/lib/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { isOrderNumberSearch, isStripeSessionSearch } from "./search.ts";
 import type { AdminOrderDetailDto, AdminOrderListDto, AdminOrderQuery } from "./types.ts";
+import { durableOrderPaymentRecordWhere } from "../../orders/durable-order.ts";
 
 const mask = (value: string | null) => value ? `${value.slice(0, 8)}…${value.slice(-4)}` : null;
 const listSelect = { id:true, orderNumber:true, createdAt:true, placedAt:true, email:true, customerName:true, status:true, fulfillmentStatus:true, totalCents:true, currency:true, version:true, _count:{select:{items:true}} } as const;
@@ -20,7 +21,7 @@ const detailSelect = {
 } as const;
 
 function whereFor(query: AdminOrderQuery): Prisma.OrderWhereInput {
-  const where: Prisma.OrderWhereInput = { paymentEvent:{isNot:null} };
+  const where: Prisma.OrderWhereInput = { paymentRecord: durableOrderPaymentRecordWhere() };
   if (query.paymentStatus) where.status = query.paymentStatus;
   if (query.fulfillmentStatus) where.fulfillmentStatus = query.fulfillmentStatus;
   if (query.from || query.toExclusive) where.createdAt = { ...(query.from?{gte:query.from}:{}), ...(query.toExclusive?{lt:query.toExclusive}:{}) };
@@ -40,7 +41,7 @@ export const adminOrdersRepository = {
     return Object.freeze({items:page.map((row)=>Object.freeze({id:row.id,orderNumber:row.orderNumber,createdAt:row.createdAt.toISOString(),placedAt:row.placedAt?.toISOString()??null,customerName:row.customerName,email:row.email,paymentStatus:row.status,fulfillmentStatus:row.fulfillmentStatus,totalCents:row.totalCents,currency:row.currency,version:row.version,itemCount:row._count.items})),nextCursor:hasMore?page.at(-1)?.orderNumber??null:null,pageSize:query.pageSize});
   },
   async detail(orderId: string): Promise<AdminOrderDetailDto | null> {
-    const row = await prisma.order.findFirst({where:{id:orderId,paymentEvent:{isNot:null}},select:detailSelect});
+    const row = await prisma.order.findFirst({where:{id:orderId,paymentRecord:durableOrderPaymentRecordWhere()},select:detailSelect});
     if (!row) return null;
     return Object.freeze({
       orderNumber:row.orderNumber, createdAt:row.createdAt.toISOString(), updatedAt:row.updatedAt.toISOString(), placedAt:row.placedAt?.toISOString()??null,

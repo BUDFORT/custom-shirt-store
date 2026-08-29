@@ -4,6 +4,7 @@ import type { AdminPrincipal } from "../auth/types.ts";
 import { AdminAuthError } from "../auth/errors.ts";
 import { isValidTransition } from "./status.ts";
 import type { FulfillmentStatus } from "./types.ts";
+import { durableOrderPaymentRecordWhere, isFulfillableOrderPaymentStatus } from "../../orders/durable-order.ts";
 
 export function createAdminOrdersService(database: PrismaClient) {
   return {
@@ -12,10 +13,13 @@ export function createAdminOrdersService(database: PrismaClient) {
       try {
         return await database.$transaction(async (tx) => {
           const order = await tx.order.findFirst({
-            where: { orderNumber: input.orderNumber, paymentEvent: { isNot: null } },
-            select: { id: true, orderNumber: true, status: true, fulfillmentStatus: true, version: true },
+            where: { orderNumber: input.orderNumber, paymentRecord: durableOrderPaymentRecordWhere() },
+            select: { id: true, orderNumber: true, status: true, fulfillmentStatus: true, version: true, paymentRecord: { select: { status: true } } },
           });
           if (!order) throw new AdminAuthError("ORDER_NOT_FOUND", "Verified order was not found.", 404);
+          if (!order.paymentRecord || !isFulfillableOrderPaymentStatus(order.paymentRecord.status)) {
+            throw new AdminAuthError("ORDER_NOT_FULFILLABLE", "This order is not eligible for fulfillment progression.", 409);
+          }
           if (order.version !== input.expectedVersion) throw new AdminAuthError("STALE_ORDER", "This order changed in another session. Refresh and try again.", 409);
           if (!isValidTransition(order.fulfillmentStatus, input.toStatus)) throw new AdminAuthError("INVALID_TRANSITION", "That fulfillment transition is not allowed.", 409);
           if (input.toStatus === "IN_PRODUCTION" && productionArtifactMode() === "required") {

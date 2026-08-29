@@ -4,7 +4,8 @@ import { readFile } from "node:fs/promises";
 
 test("dashboard repository uses bounded, verified-order aggregates", async () => {
   const source = await readFile(new URL("../lib/admin/dashboard/repository.ts", import.meta.url), "utf8");
-  assert.match(source, /paymentEvent:\s*\{\s*isNot:\s*null/);
+  assert.match(source, /durableOrderPaymentRecordWhere/);
+  assert.match(source, /fulfillableOrderPaymentRecordWhere/);
   assert.match(source, /take:\s*5/);
   assert.match(source, /order\.aggregate/);
   assert.match(source, /inventory\.count/);
