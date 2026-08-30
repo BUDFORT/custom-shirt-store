@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { parseConfirmationResult, type ConfirmationResult } from "@/lib/checkout/confirmation";
+import { useCart } from "@/components/CartProvider";
 
 const money = (cents: number, currency: string) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency }).format(cents / 100);
@@ -12,11 +13,13 @@ const confirmationLog = (event: string, details: Record<string, unknown>) => {
 };
 
 export default function ConfirmationClient({ sessionId }: { sessionId: string }) {
+  const { clearPurchased, hydrated } = useCart();
   const [result, setResult] = useState<ConfirmationResult>({ status: "PROCESSING" });
   const [timedOut, setTimedOut] = useState(false);
   const lastObservedStatusRef = useRef<ConfirmationResult["status"]>("PROCESSING");
 
   useEffect(() => {
+    if (!hydrated) return;
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const started = Date.now();
@@ -48,6 +51,7 @@ export default function ConfirmationClient({ sessionId }: { sessionId: string })
           lastObservedStatusRef.current = next.status;
         }
         setResult(next);
+        if (next.status === "ORDER_CONFIRMED" && next.purchasedCart) clearPurchased(next.purchasedCart);
         if (next.status === "ORDER_CONFIRMED" || next.status === "PAID_ORDER_READY") {
           setTimedOut(false);
           return;
@@ -68,7 +72,7 @@ export default function ConfirmationClient({ sessionId }: { sessionId: string })
       stopped = true;
       if (timer) clearTimeout(timer);
     };
-  }, [sessionId]);
+  }, [sessionId, clearPurchased, hydrated]);
 
   useEffect(() => {
     confirmationLog("CONFIRMATION_RENDER", { status: result.status });

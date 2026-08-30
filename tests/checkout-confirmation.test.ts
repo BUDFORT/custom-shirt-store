@@ -53,7 +53,7 @@ test("ORDER_CONFIRMED response preserves order and purchased cart identity", () 
   assert.equal(result.purchasedCart?.lines[0].lineId, "line-1");
 });
 
-test("confirmation client renders confirmed state without cart settlement", () => {
+test("confirmation client settles only authoritative confirmed carts", () => {
   assert.match(client, /\/api\/checkout\/confirm/);
   assert.match(client, /method: "POST"/);
   assert.match(client, /status === "ORDER_CONFIRMED"/);
@@ -65,7 +65,10 @@ test("confirmation client renders confirmed state without cart settlement", () =
   assert.match(client, /CONFIRMATION_RENDER/);
   assert.match(client, /cache: "no-store"/);
   assert.match(client, /setResult\(next\)/);
-  assert.doesNotMatch(client, /clearPurchased|CONFIRMATION_CART_CLEANUP_ERROR/);
+  assert.match(client, /useCart/);
+  assert.match(client, /if \(!hydrated\) return/);
+  assert.match(client, /status === "ORDER_CONFIRMED" && next\.purchasedCart/);
+  assert.doesNotMatch(client, /CONFIRMATION_CART_CLEANUP_ERROR/);
   assert.doesNotMatch(client, /setResult\(\{ status: "PROCESSING" \}\)/);
 });
 

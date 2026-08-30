@@ -3,9 +3,10 @@ import type { CheckoutAddressDto, CheckoutCustomerDto, PrepareCheckoutRequest } 
 
 export type AddressFormState={recipient:string;line1:string;line2:string;city:string;region:string;postalCode:string;countryCode:string};
 export type CheckoutFormState={customer:{email:string;firstName:string;lastName:string;phone:string};shipping:AddressFormState;billingSameAsShipping:boolean;billing:AddressFormState};
+export type CheckoutCustomerPrefill={email?:string;firstName?:string;lastName?:string};
 export type CheckoutFormErrors=Record<string,string>;
 export const emptyAddress=():AddressFormState=>({recipient:"",line1:"",line2:"",city:"",region:"",postalCode:"",countryCode:"US"});
-export const initialCheckoutFormState=():CheckoutFormState=>({customer:{email:"",firstName:"",lastName:"",phone:""},shipping:emptyAddress(),billingSameAsShipping:true,billing:emptyAddress()});
+export const initialCheckoutFormState=(prefill:CheckoutCustomerPrefill={}):CheckoutFormState=>({customer:{email:prefill.email??"",firstName:prefill.firstName??"",lastName:prefill.lastName??"",phone:""},shipping:emptyAddress(),billingSameAsShipping:true,billing:emptyAddress()});
 const clean=(value:string)=>value.trim().replace(/\s+/g," ");
 function validateAddress(value:AddressFormState,prefix:string,errors:CheckoutFormErrors){for(const [field,label] of [["recipient","Recipient"],["line1","Address line 1"],["city","City"],["region","State or region"],["postalCode","Postal code"],["countryCode","Country code"]] as const)if(!clean(value[field]))errors[`${prefix}.${field}`]=`${label} is required.`;if(clean(value.countryCode).length!==2)errors[`${prefix}.countryCode`]="Use a two-letter country code.";}
 export function validateCheckoutForm(value:CheckoutFormState){const errors:CheckoutFormErrors={};if(!clean(value.customer.email))errors["customer.email"]="Email is required.";else if(!/^\S+@\S+\.\S+$/.test(clean(value.customer.email)))errors["customer.email"]="Enter a valid email address.";if(!clean(value.customer.firstName))errors["customer.firstName"]="First name is required.";if(!clean(value.customer.lastName))errors["customer.lastName"]="Last name is required.";validateAddress(value.shipping,"shipping",errors);if(!value.billingSameAsShipping)validateAddress(value.billing,"billing",errors);return errors;}

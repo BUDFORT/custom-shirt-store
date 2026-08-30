@@ -19,6 +19,8 @@ export async function getCurrentCustomer() {
   return {
     id: user.customer.id,
     email: user.customer.email,
+    firstName: user.customer.firstName,
+    lastName: user.customer.lastName,
     name: user.name ?? user.customer.firstName ?? null,
     userId: user.id,
   };

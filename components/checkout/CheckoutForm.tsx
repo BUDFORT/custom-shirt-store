@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCart } from "@/components/CartProvider";
 import type { CartItem } from "@/lib/cart";
 import { CheckoutClientError,checkoutFailureMessage,prepareCheckout } from "@/lib/checkout/client";
-import { buildPrepareCheckoutRequest,firstErrorField,initialCheckoutFormState,validateCheckoutForm,type AddressFormState,type CheckoutFormErrors,type CheckoutFormState } from "@/lib/checkout/form-state";
+import { buildPrepareCheckoutRequest,firstErrorField,initialCheckoutFormState,validateCheckoutForm,type AddressFormState,type CheckoutFormErrors,type CheckoutFormState,type CheckoutCustomerPrefill } from "@/lib/checkout/form-state";
 import type { CheckoutCorrectionDto,CheckoutSessionDto } from "@/lib/checkout/types";
 import { CheckoutCustomerForm } from "./CheckoutCustomerForm";
 import { CheckoutAddressForm } from "./CheckoutAddressForm";
@@ -13,7 +13,7 @@ import { CheckoutCorrections } from "./CheckoutCorrections";
 import { CheckoutPreview } from "./CheckoutPreview";
 import { StripeSandboxAction } from "./StripeSandboxAction";
 
-export function CheckoutForm(){const{cartId,revision,items,hydrated}=useCart();const[form,setForm]=useState<CheckoutFormState>(()=>initialCheckoutFormState());if(!hydrated)return <div className="checkout-loading" aria-busy="true"><p>Loading your cart…</p></div>;if(items.length===0)return <section className="checkout-empty" aria-labelledby="checkout-empty-title"><p className="eyebrow">Checkout</p><h1 id="checkout-empty-title">Your cart is empty.</h1><Link className="button button-dark" href="/products">Return to products</Link></section>;const fingerprint=`${cartId}:${revision}:`+items.map((item)=>`${item.lineId}:${item.variantId}:${item.quantity}`).sort().join("|");return <CheckoutFormContent key={fingerprint} cartId={cartId} revision={revision} items={items} form={form} setForm={setForm}/>;}
+export function CheckoutForm({prefill}:{prefill?:CheckoutCustomerPrefill}){const{cartId,revision,items,hydrated}=useCart();const[form,setForm]=useState<CheckoutFormState>(()=>initialCheckoutFormState(prefill));if(!hydrated)return <div className="checkout-loading" aria-busy="true"><p>Loading your cart…</p></div>;if(items.length===0)return <section className="checkout-empty" aria-labelledby="checkout-empty-title"><p className="eyebrow">Checkout</p><h1 id="checkout-empty-title">Your cart is empty.</h1><Link className="button button-dark" href="/products">Return to products</Link></section>;const fingerprint=`${cartId}:${revision}:`+items.map((item)=>`${item.lineId}:${item.variantId}:${item.quantity}`).sort().join("|");return <CheckoutFormContent key={fingerprint} cartId={cartId} revision={revision} items={items} form={form} setForm={setForm}/>;}
 
 function CheckoutFormContent({cartId,revision,items,form,setForm}:{cartId:string;revision:number;items:CartItem[];form:CheckoutFormState;setForm:Dispatch<SetStateAction<CheckoutFormState>>}){const[errors,setErrors]=useState<CheckoutFormErrors>({});const[pending,setPending]=useState(false);const[blockingError,setBlockingError]=useState("");const[corrections,setCorrections]=useState<CheckoutCorrectionDto[]>([]);const[session,setSession]=useState<CheckoutSessionDto|null>(null);const errorRef=useRef<HTMLDivElement>(null);const previewRef=useRef<HTMLHeadingElement>(null);
 const invalidatePreview=()=>{setSession(null);setCorrections([]);setBlockingError("");};
