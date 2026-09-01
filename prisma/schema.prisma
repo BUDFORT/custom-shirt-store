@@ -43,6 +43,12 @@ enum FulfillmentStatus {
   CANCELLED
 }
 
+enum CustomerNotificationStatus {
+  PENDING
+  SENT
+  FAILED
+}
+
 enum AdminRole {
   ADMIN
 }
@@ -619,6 +625,8 @@ model Order {
   paymentRecordId                       String?                 @unique
   paymentRecord                         PaymentRecord?          @relation(fields: [paymentRecordId], references: [id], onDelete: Restrict)
   fulfillmentEvents                     OrderFulfillmentEvent[]
+  customerNotifications                 CustomerNotificationOutbox[]
+  shipments                             OrderShipment[]
   createdAt                             DateTime                @default(now())
   updatedAt                             DateTime                @updatedAt
 
@@ -626,6 +634,40 @@ model Order {
   @@index([email, createdAt])
   @@index([status, createdAt])
   @@index([fulfillmentStatus, createdAt])
+}
+
+model OrderShipment {
+  id             String   @id @default(cuid())
+  orderId        String
+  order          Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  carrier        String
+  trackingNumber String
+  trackingUrl    String?
+  shippedAt      DateTime
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([carrier, trackingNumber])
+  @@index([orderId, shippedAt])
+}
+
+model CustomerNotificationOutbox {
+  id           String                     @id @default(cuid())
+  orderId      String
+  order         Order                      @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  type          FulfillmentStatus
+  orderVersion  Int
+  recipientEmail String
+  payload       Json
+  status        CustomerNotificationStatus @default(PENDING)
+  sentAt        DateTime?
+  lastError     String?
+  createdAt     DateTime                   @default(now())
+  updatedAt     DateTime                   @updatedAt
+
+  @@unique([orderId, type, orderVersion])
+  @@index([status, createdAt])
+  @@index([recipientEmail, createdAt])
 }
 
 model AdminSession {

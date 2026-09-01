@@ -18,6 +18,7 @@ const detailSelect = {
   items:{select:{id:true,skuSnapshot:true,productNameSnapshot:true,variantDescriptionSnapshot:true,unitPriceCents:true,quantity:true,lineTotalCents:true,designId:true,designVersion:true,designSnapshot:true,assetReferences:{select:{id:true,sourceAssetId:true,sha256:true,sourceDesignId:true,sourceDesignVersion:true,designSnapshotHash:true,logicalKey:true}}},orderBy:{createdAt:"asc" as const}},
   paymentEvent:{select:{eventType:true,processedAt:true}},
   fulfillmentEvents:{select:{fromStatus:true,toStatus:true,actorSubject:true,orderVersion:true,createdAt:true},orderBy:{createdAt:"asc" as const}},
+  shipments:{select:{carrier:true,trackingNumber:true,trackingUrl:true,shippedAt:true},orderBy:[{shippedAt:"asc"},{id:"asc"}] as Prisma.OrderShipmentOrderByWithRelationInput[]},
 } as const;
 
 function whereFor(query: AdminOrderQuery): Prisma.OrderWhereInput {
@@ -55,6 +56,7 @@ export const adminOrdersRepository = {
       stripe:{checkoutSessionIdMasked:mask(row.stripeCheckoutSessionId),paymentIntentIdMasked:mask(row.stripePaymentIntentId)},
       paymentVerification:row.paymentEvent?.processedAt?Object.freeze({eventType:row.paymentEvent.eventType,processedAt:row.paymentEvent.processedAt.toISOString()}):null,
       fulfillmentEvents:row.fulfillmentEvents.map((event)=>Object.freeze({fromStatus:event.fromStatus,toStatus:event.toStatus,actor:`${event.actorSubject.slice(0,8)}…`,orderVersion:event.orderVersion,createdAt:event.createdAt.toISOString()})),
+      shipments:row.shipments.map((shipment)=>Object.freeze({...shipment,shippedAt:shipment.shippedAt.toISOString()})),
     });
   },
 };

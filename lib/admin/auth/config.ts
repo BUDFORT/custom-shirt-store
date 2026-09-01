@@ -9,8 +9,10 @@ export const adminCookieName=()=>process.env.NODE_ENV==="production"?"__Host-thr
 export function readAdminAuthConfig(env:Record<string,string|undefined>=process.env):AdminAuthConfig{
   if(env.ADMIN_AUTH!=="enabled")throw new AdminAuthError("ADMIN_DISABLED","Admin access is unavailable.",503);
   const email=env.ADMIN_BOOTSTRAP_EMAIL?.trim().toLowerCase();
-  const passwordHash=env.ADMIN_BOOTSTRAP_PASSWORD_HASH?.trim();
+  const encodedHash=env.ADMIN_BOOTSTRAP_PASSWORD_HASH_BASE64?.trim();
+  const passwordHash=encodedHash?Buffer.from(encodedHash,"base64").toString("utf8"):env.ADMIN_BOOTSTRAP_PASSWORD_HASH?.trim();
   const sessionSecret=env.ADMIN_SESSION_SECRET?.trim();
-  if(!email||email.length>254||!email.includes("@")||!passwordHash||!isSupportedScryptHash(passwordHash)||!sessionSecret||sessionSecret.length<32)throw new AdminAuthError("ADMIN_CONFIGURATION_INVALID","Admin access is temporarily unavailable.",503);
-  return Object.freeze({email,passwordHash,sessionSecret,subject:createHash("sha256").update(email).digest("hex")});
+  const emailValid=Boolean(email&&email.length<=254&&email.includes("@"));const hashValid=Boolean(passwordHash&&isSupportedScryptHash(passwordHash));const secretValid=Boolean(sessionSecret&&sessionSecret.length>=32);
+  if(!emailValid||!hashValid||!secretValid)throw new AdminAuthError("ADMIN_CONFIGURATION_INVALID","Admin access is temporarily unavailable.",503);
+  return Object.freeze({email:email!,passwordHash:passwordHash!,sessionSecret:sessionSecret!,subject:createHash("sha256").update(email!).digest("hex")});
 }
