@@ -8,6 +8,7 @@ import { cleanupFailureClass, cleanupRetryAt, type CleanupFailureCode } from "./
 import { createAssetEligibilityService } from "./eligibility.ts";
 import { assetLifecycleConfig } from "./lifecycle-config.ts";
 import type { DesignAssetStorage, ExpectedStoredArtwork } from "./storage/contracts.ts";
+import { isApprovedNeonTarget } from "../database/neon-target.ts";
 
 const COMPONENTS = ["payload", "type", "sha256"] as const;
 const TEST_OPT_IN = "ASSET_CLEANUP_TEST_DESTRUCTIVE";
@@ -54,7 +55,7 @@ function assertDestructiveTestGuards(rootInput: string, env: NodeJS.ProcessEnv =
   const root = path.resolve(rootInput);
   const temporaryRoot = path.resolve(os.tmpdir());
   const insideTemporaryRoot = root === temporaryRoot || root.startsWith(`${temporaryRoot}${path.sep}`);
-  if (env.NODE_ENV !== "test" || env.RUN_DATABASE_TESTS !== "1" || env[TEST_OPT_IN] !== "enabled" || !testUrl || !/(?:_|-)test$/i.test(new URL(testUrl).pathname.replace(/^\//, "")) || !insideTemporaryRoot) {
+  if (env.NODE_ENV !== "test" || env.RUN_DATABASE_TESTS !== "1" || env[TEST_OPT_IN] !== "enabled" || !isApprovedNeonTarget(testUrl ?? "", "test") || !insideTemporaryRoot) {
     throw new Error("Destructive cleanup is available only to the isolated test harness.");
   }
 }

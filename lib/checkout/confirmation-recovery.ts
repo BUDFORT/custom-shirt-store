@@ -1,13 +1,13 @@
 import "server-only";
 import type { Prisma, PrismaClient } from "../generated/prisma/client.ts";
 import { StripePaymentError } from "../payments/stripe/errors.ts";
-import type { VerifiedStripeCheckout, WebhookResult } from "../payments/stripe/webhook-types.ts";
+import type { VerifiedCheckoutFacts, WebhookResult } from "../payments/stripe/webhook-types.ts";
 import type { ConfirmationResult } from "./confirmation.ts";
 import { confirmationOrderSelect, findConfirmationOrder, projectConfirmationOrder, projectPurchasedCart } from "./confirmation-server.ts";
 
 type CurrentCustomer = { id: string; email: string } | null;
-type CheckoutConfirmationVerifier = { retrieveVerifiedCheckout(sessionId: string): Promise<VerifiedStripeCheckout> };
-type CheckoutConfirmationReconciliation = { processVerifiedPayment(input: VerifiedStripeCheckout): Promise<WebhookResult> };
+type CheckoutConfirmationVerifier = { retrieveVerifiedCheckout(sessionId: string): Promise<VerifiedCheckoutFacts> };
+type CheckoutConfirmationReconciliation = { processVerifiedPayment(input: VerifiedCheckoutFacts): Promise<WebhookResult> };
 type CheckoutConfirmationDatabase = Pick<PrismaClient, "checkoutIntent" | "order">;
 type CheckoutIntentState = Prisma.CheckoutIntentGetPayload<{
   select: {
@@ -36,7 +36,7 @@ const safeVerificationFailure = (error: unknown): ConfirmationResult => {
   return retryable(error) ? { status: "RETRYABLE_ERROR" } : { status: "INVALID_SESSION" };
 };
 
-function authorized(customer: CurrentCustomer, verified: VerifiedStripeCheckout, intent: Pick<CheckoutIntentState, "customerId" | "customerEmail">) {
+function authorized(customer: CurrentCustomer, verified: VerifiedCheckoutFacts, intent: Pick<CheckoutIntentState, "customerId" | "customerEmail">) {
   if (!customer) return true;
   const owner = verified.customerId ?? intent.customerId;
   if (owner) return owner === customer.id;
@@ -62,7 +62,7 @@ export function createCheckoutConfirmationRecoveryService(input: {
 }) {
   return {
     async confirm(sessionId: string): Promise<ConfirmationResult> {
-      let verified: VerifiedStripeCheckout;
+      let verified: VerifiedCheckoutFacts;
       try {
         verified = await input.verifier.retrieveVerifiedCheckout(sessionId);
       } catch (error) {

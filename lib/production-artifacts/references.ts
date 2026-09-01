@@ -1,10 +1,10 @@
 import "server-only";
 import { designSnapshotHash, sourceLogicalKey } from "./domain.ts";
-import type { CheckoutIntentSnapshotV1 } from "../payments/stripe/checkout-intent.ts";
+import type { AuthorizedCheckoutLine } from "../payments/stripe/checkout-intent.ts";
 
 export type PaidAssetReference = Readonly<{ sourceAssetId: string; sha256: string; sourceDesignId: string; sourceDesignVersion: number; designSnapshotHash: string; logicalKey: string }>;
 
-export function paidAssetReferences(line: CheckoutIntentSnapshotV1["items"][number]): PaidAssetReference[] {
+export function paidAssetReferences(line: AuthorizedCheckoutLine): PaidAssetReference[] {
   if (!line.designId || !line.designSnapshot || line.designSnapshot.designId !== line.designId || !Number.isInteger(line.designSnapshot.version) || !line.designSnapshot.designHash || !Array.isArray(line.designSnapshot.assets)) throw new Error("PAID_SNAPSHOT_MALFORMED");
   const references = new Map<string, PaidAssetReference>();
   for (const asset of line.designSnapshot.assets) {

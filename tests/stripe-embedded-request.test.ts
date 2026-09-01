@@ -1,0 +1,2 @@
+import test from "node:test";import assert from "node:assert/strict";import { parseEmbeddedCheckoutRequest } from "../lib/payments/stripe/embedded-request.ts";
+test("embedded checkout accepts only cart identity and lines",()=>{assert.deepEqual(parseEmbeddedCheckoutRequest({cart:{cartId:"cart-1",cartRevision:1,items:[{lineId:"line-1",variantId:"variant-1",quantity:2}]}}),{cart:{cartId:"cart-1",cartRevision:1,items:[{lineId:"line-1",variantId:"variant-1",quantity:2}]}});assert.throws(()=>parseEmbeddedCheckoutRequest({customer:{email:"x@y.com"},cart:{}}));});

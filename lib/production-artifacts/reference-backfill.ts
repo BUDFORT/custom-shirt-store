@@ -4,7 +4,7 @@ import { paidAssetReferences } from "./references.ts";
 
 type Mode = "dry_run" | "repair";
 type Row = { id: string; designId: string | null; designSnapshot: unknown };
-const line = (row: Row) => ({ lineKey: "historical", productId: "historical", variantId: "historical", designId: row.designId ?? undefined, sku: "historical", productName: "historical", variantDescription: "historical", quantity: 1, unitPriceCents: 0, lineTotalCents: 0, designSnapshot: row.designSnapshot as never });
+const line = (row: Row) => ({ lineIdentity: "historical", productId: "historical", productVariantId: "historical", designId: row.designId, skuSnapshot: "historical", productNameSnapshot: "historical", variantDescriptionSnapshot: "historical", quantity: 1, unitPriceCents: 0, designSnapshot: row.designSnapshot as never });
 export async function backfillOrderItemAssetReferences(database: PrismaClient, input: { mode: Mode; batchSize?: number; cursor?: string }) {
   const batchSize = Math.min(Math.max(input.batchSize ?? 100, 1), 500);
   const rows = await database.orderItem.findMany({ where: { designId: { not: null } }, orderBy: { id: "asc" }, take: batchSize + 1, ...(input.cursor ? { cursor: { id: input.cursor }, skip: 1 } : {}), select: { id: true, designId: true, designSnapshot: true } });

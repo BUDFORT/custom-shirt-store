@@ -15,7 +15,15 @@ export function createLineId(){return globalThis.crypto?.randomUUID?.()??fallbac
 export function cartItemFromDto(value:ValidatedCartItemDto,validatedAt=new Date().toISOString(),lineId=createLineId()):CartItem{return{id:cartItemIdentity(value.variantId,value.designId),lineId,variantId:value.variantId,...(value.designId?{designId:value.designId}:{}),product:{id:value.productId,slug:value.productSlug,name:value.productName,category:value.categoryName,art:value.visual.art,accent:value.visual.accent,imageUrl:value.visual.imageUrl,imageAlt:value.visual.imageAlt},sku:value.sku,color:value.color,colorHex:value.colorHex,size:value.size,unitPriceCents:value.unitPriceCents,currency:value.currency,quantity:value.quantity,validatedAt,stockStatus:value.stockStatus,maximumQuantity:value.maximumQuantity};}
 export function mergeAuthoritativeItem(items:CartItem[],incoming:CartItem){const existing=items.find((item)=>item.id===incoming.id);return[...items.filter((item)=>item.id!==incoming.id),existing?{...incoming,lineId:existing.lineId}:incoming];}
 export function updateCartItemQuantity(items:CartItem[],id:string,quantity:number){if(!isValidQuantity(quantity)||!items.some((item)=>item.id===id))return null;return items.map((item)=>item.id===id?{...item,quantity}:item);}
-export function removePurchasedCartLines(items:CartItem[],purchased:PurchasedCartIdentity,currentCartId:string,currentRevision:number){if(purchased.cartId!==currentCartId||purchased.cartRevision!==currentRevision)return null;const purchasedLineIds=new Set(purchased.lines.map((line)=>line.lineId));const next=items.filter((item)=>!purchasedLineIds.has(item.lineId));return next.length===items.length?null:next;}
+export function removePurchasedCartLines(items:CartItem[],purchased:PurchasedCartIdentity,currentCartId:string,_currentRevision:number){
+  void _currentRevision;
+  if(purchased.cartId!==currentCartId)return null;
+  // A revalidation can update display metadata and revision after authorization.
+  // Only remove a line when its stable identity *and* purchased quantity remain intact.
+  const purchasedByLine=new Map(purchased.lines.map((line)=>[line.lineId,line.quantity]));
+  const next=items.filter((item)=>purchasedByLine.get(item.lineId)!==item.quantity);
+  return next.length===items.length?null:next;
+}
 export function cartTotal(items:CartItem[]){return items.reduce((sum,item)=>sum+item.unitPriceCents*item.quantity,0);}
 export type SerializableCart={cartId:string;revision:number;items:CartItem[]};
 export function serializeCart(cart:SerializableCart):string{const items=cart.items;const payload:StoredCartV3={version:3,cartId:cart.cartId,revision:cart.revision,validatedAt:items.length?items.reduce((latest,item)=>item.validatedAt>latest?item.validatedAt:latest,items[0].validatedAt):null,items:items.map((item)=>({lineId:item.lineId,variantId:item.variantId,...(item.designId?{designId:item.designId}:{}),product:item.product,variant:{sku:item.sku,color:item.color,colorHex:item.colorHex,size:item.size,unitPriceCents:item.unitPriceCents,currency:item.currency},quantity:item.quantity,validatedAt:item.validatedAt}))};return JSON.stringify(payload);}

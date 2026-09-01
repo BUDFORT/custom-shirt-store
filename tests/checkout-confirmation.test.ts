@@ -23,6 +23,7 @@ const client = readFileSync(new URL("../app/checkout/success/ConfirmationClient.
 const statusRoute = readFileSync(new URL("../app/api/checkout/status/route.ts", import.meta.url), "utf8");
 const confirmRoute = readFileSync(new URL("../app/api/checkout/confirm/route.ts", import.meta.url), "utf8");
 const recovery = readFileSync(new URL("../lib/checkout/confirmation-recovery.ts", import.meta.url), "utf8");
+const intentRepository = readFileSync(new URL("../lib/payments/stripe/checkout-intent-repository.ts", import.meta.url), "utf8");
 
 test("a first PAID_ORDER_READY response is accepted for an already-paid refresh", () => {
   const result = parseConfirmationResult({ status: "PAID_ORDER_READY", order });
@@ -53,6 +54,10 @@ test("ORDER_CONFIRMED response preserves order and purchased cart identity", () 
   assert.equal(result.purchasedCart?.lines[0].lineId, "line-1");
 });
 
+test("embedded checkout persists the cart revision needed by confirmation", () => {
+  assert.match(intentRepository, /cartRevision: input\.snapshot\.cartRevision/);
+});
+
 test("confirmation client settles only authoritative confirmed carts", () => {
   assert.match(client, /\/api\/checkout\/confirm/);
   assert.match(client, /method: "POST"/);
@@ -70,6 +75,12 @@ test("confirmation client settles only authoritative confirmed carts", () => {
   assert.match(client, /status === "ORDER_CONFIRMED" && next\.purchasedCart/);
   assert.doesNotMatch(client, /CONFIRMATION_CART_CLEANUP_ERROR/);
   assert.doesNotMatch(client, /setResult\(\{ status: "PROCESSING" \}\)/);
+});
+
+test("unpaid and review outcomes cannot invoke cart cleanup", () => {
+  const cleanupGate = client.match(/if \(next\.status === "ORDER_CONFIRMED" && next\.purchasedCart\) \{[\s\S]*?clearPurchased\(next\.purchasedCart\);[\s\S]*?\}/);
+  assert.ok(cleanupGate);
+  assert.doesNotMatch(cleanupGate![0], /PAYMENT_NOT_CONFIRMED|ORDER_REQUIRES_REVIEW|PAID_ORDER_READY/);
 });
 
 test("confirm endpoint uses shared verifier and unified reconciliation", () => {

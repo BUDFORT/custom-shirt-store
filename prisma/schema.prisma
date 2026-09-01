@@ -119,6 +119,45 @@ enum ProductFamily {
   BANNER
   STICKER
   DTF_TRANSFER
+  LARGE_FORMAT_PRINT
+  STICKER_DECAL
+  ACCESSORY
+}
+
+enum ProductType {
+  UNSPECIFIED
+  TSHIRT
+  HOODIE
+  SWEATSHIRT
+  LONG_SLEEVE
+  TANK_TOP
+  YOUTH_SHIRT
+  MYLAR_BAG
+  POSTER
+  CANVAS_PRINT
+  BANNER
+  PHOTO_ART_PRINT
+  STICKER
+  PRODUCT_LABEL
+  DECAL
+  DTF_GANG_SHEET
+  CUSTOM_DTF_TRANSFER
+  LOGO_TRANSFER_SHEET
+  TOTE_BAG
+}
+
+enum ProductOptionValueType {
+  ENUM
+  TEXT
+  INTEGER
+  DECIMAL
+  DIMENSION
+}
+
+enum InventoryPolicy {
+  TRACKED
+  MADE_TO_ORDER
+  UNLIMITED
 }
 
 enum CustomizationOrientation {
@@ -237,6 +276,8 @@ model Product {
   shippingClass                  ProductShippingClass          @default(UNSUPPORTED)
   taxClass                       ProductTaxClass               @default(UNSUPPORTED)
   productFamily                  ProductFamily                 @default(APPAREL)
+  productType                    ProductType                   @default(UNSPECIFIED)
+  inventoryPolicy                InventoryPolicy               @default(TRACKED)
   defaultCustomizationTemplateId String?
   defaultCustomizationTemplate   ProductCustomizationTemplate? @relation("ProductDefaultCustomizationTemplate", fields: [defaultCustomizationTemplateId], references: [id], onDelete: Restrict)
   variants                       ProductVariant[]
@@ -244,10 +285,12 @@ model Product {
   designs                        Design[]
   orderItems                     OrderItem[]
   productionMethods              ProductProductionMethod[]
+  optionDefinitions              ProductOptionDefinition[]
   createdAt                      DateTime                      @default(now())
   updatedAt                      DateTime                      @updatedAt
 
   @@index([categoryId, status])
+  @@index([productFamily, productType])
   @@index([status, createdAt])
   @@index([defaultCustomizationTemplateId])
 }
@@ -284,9 +327,10 @@ model ProductVariant {
   product                 Product                       @relation(fields: [productId], references: [id], onDelete: Cascade)
   version                 Int                           @default(1)
   sku                     String                        @unique
-  size                    String
-  color                   String
-  colorHex                String
+  size                    String?
+  color                   String?
+  colorHex                String?
+  optionSignature         String?
   priceCents              Int
   customizationTemplateId String?
   customizationTemplate   ProductCustomizationTemplate? @relation("VariantCustomizationTemplate", fields: [customizationTemplateId], references: [id], onDelete: Restrict)
@@ -297,13 +341,52 @@ model ProductVariant {
   images                  ProductImage[]
   designs                 Design[]
   orderItems              OrderItem[]
+  optionValues            ProductVariantOptionValue[]
+  printAreas              ProductVariantPrintArea[]
+  printAreaPrices         ProductVariantPrintAreaPrice[]
   createdAt               DateTime                      @default(now())
   updatedAt               DateTime                      @updatedAt
 
   @@unique([productId, color, size])
+  @@unique([productId, optionSignature])
   @@index([productId, status])
   @@index([color, size])
   @@index([customizationTemplateId])
+}
+
+model ProductOptionDefinition {
+  id            String                 @id @default(cuid())
+  productId     String
+  product       Product                @relation(fields: [productId], references: [id], onDelete: Cascade)
+  key           String
+  label         String
+  valueType     ProductOptionValueType
+  required      Boolean                @default(false)
+  displayOrder  Int                    @default(0)
+  unit          String?
+  allowedValues Json?
+  active        Boolean                @default(true)
+  values        ProductVariantOptionValue[]
+  createdAt     DateTime               @default(now())
+  updatedAt     DateTime               @updatedAt
+
+  @@unique([productId, key])
+  @@index([productId, displayOrder])
+}
+
+model ProductVariantOptionValue {
+  id                 String                  @id @default(cuid())
+  productVariantId   String
+  productVariant     ProductVariant          @relation(fields: [productVariantId], references: [id], onDelete: Cascade)
+  optionDefinitionId String
+  optionDefinition   ProductOptionDefinition @relation(fields: [optionDefinitionId], references: [id], onDelete: Restrict)
+  canonicalValue     String
+  value              Json
+  createdAt          DateTime                @default(now())
+  updatedAt          DateTime                @updatedAt
+
+  @@unique([productVariantId, optionDefinitionId])
+  @@index([optionDefinitionId, canonicalValue])
 }
 
 model ProductCustomizationTemplate {
@@ -345,10 +428,39 @@ model CustomizationPrintArea {
   maxArtworkHeightMm Int?
   outputRequirements Json?
   sortOrder          Int                          @default(0)
+  variantAssignments ProductVariantPrintArea[]
+  variantPrices      ProductVariantPrintAreaPrice[]
   createdAt          DateTime                     @default(now())
 
   @@unique([templateId, printAreaKey])
   @@index([templateId, sortOrder])
+}
+
+model ProductVariantPrintArea {
+  productVariantId         String
+  productVariant           ProductVariant          @relation(fields: [productVariantId], references: [id], onDelete: Cascade)
+  customizationPrintAreaId String
+  customizationPrintArea   CustomizationPrintArea  @relation(fields: [customizationPrintAreaId], references: [id], onDelete: Restrict)
+  createdAt                DateTime                @default(now())
+
+  @@id([productVariantId, customizationPrintAreaId])
+  @@index([customizationPrintAreaId])
+}
+
+model ProductVariantPrintAreaPrice {
+  id                       String                  @id @default(cuid())
+  productVariantId         String
+  productVariant           ProductVariant          @relation(fields: [productVariantId], references: [id], onDelete: Cascade)
+  customizationPrintAreaId String
+  customizationPrintArea   CustomizationPrintArea  @relation(fields: [customizationPrintAreaId], references: [id], onDelete: Restrict)
+  amountCents              Int
+  currency                 String                  @default("USD")
+  active                   Boolean                 @default(true)
+  createdAt                DateTime                @default(now())
+  updatedAt                DateTime                @updatedAt
+
+  @@unique([productVariantId, customizationPrintAreaId])
+  @@index([productVariantId, active])
 }
 
 model ProductImage {
@@ -432,6 +544,7 @@ model PurchaseReceiptLine {
 model Customer {
   id        String          @id @default(cuid())
   email     String          @unique
+  stripeCustomerId String?  @unique
   firstName String?
   lastName  String?
   authUser  User?
@@ -687,9 +800,14 @@ model CheckoutIntent {
   id                      String               @id @default(cuid())
   status                  CheckoutIntentStatus @default(CREATED)
   source                  CheckoutIntentSource @default(STOREFRONT)
+  // `snapshot` is the sole AuthorizedCheckoutSnapshot production contract.
+  // It contains only pre-collection merchandise facts.
   snapshotVersion         Int
   snapshot                Json
   snapshotHash            String
+  purchaseFingerprint     String?
+  checkoutMode            String               @default("EMBEDDED")
+  stripeCollectedSnapshot Json?
   cartId                  String?
   cartRevision            Int?
   customerId              String?
@@ -759,6 +877,7 @@ model OrderItem {
   design                     Design?                   @relation(fields: [designId], references: [id], onDelete: Restrict)
   designVersion              Int?
   designSnapshot             Json?
+  commercialSnapshot         Json?
   productionArtifacts        ProductionArtifact[]
   assetReferences            OrderItemAssetReference[]
   skuSnapshot                String

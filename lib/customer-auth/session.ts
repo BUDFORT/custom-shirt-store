@@ -12,7 +12,7 @@ export async function getCurrentCustomer() {
       id: true,
       email: true,
       name: true,
-      customer: { select: { id: true, email: true, firstName: true, lastName: true } },
+      customer: { select: { id: true, email: true, firstName: true, lastName: true, stripeCustomerId: true } },
     },
   });
   if (!user?.customer) return null;
@@ -23,5 +23,6 @@ export async function getCurrentCustomer() {
     lastName: user.customer.lastName,
     name: user.name ?? user.customer.firstName ?? null,
     userId: user.id,
+    stripeCustomerId: user.customer.stripeCustomerId,
   };
 }

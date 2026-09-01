@@ -6,6 +6,7 @@ import { canonicalDesign, canonicalDesignV2 } from "./canonical.ts";
 import { assetIdsFromConfiguration, compareAssetMembership } from "./asset-membership.ts";
 import { hashDesign } from "./validation.ts";
 import type { CustomizationTemplateDefinition, SaveDesignInput, SaveDesignV2Input } from "./types.ts";
+import { permittedPrintAreaKeys } from "../catalog-domain/foundation.ts";
 
 const json = (value: unknown) => value as Prisma.InputJsonValue;
 
@@ -60,13 +61,15 @@ const templateDto=(value:TemplateRow|null):CustomizationTemplateDefinition|null=
 
 export async function saveDesignV2Transaction(database: PrismaClient, input: SaveDesignV2Input, ownerKeyHash: string) {
   return database.$transaction(async(tx)=>{
-    const variant=await tx.productVariant.findUnique({where:{id:input.variantId},select:{id:true,status:true,customizationTemplateId:true,product:{select:{id:true,status:true,customizationEligible:true,productFamily:true,defaultCustomizationTemplateId:true}}}});
+    const variant=await tx.productVariant.findUnique({where:{id:input.variantId},select:{id:true,status:true,customizationTemplateId:true,printAreas:{select:{customizationPrintArea:{select:{printAreaKey:true}}}},product:{select:{id:true,status:true,customizationEligible:true,productFamily:true,defaultCustomizationTemplateId:true}}}});
     if(!variant||variant.product.id!==input.productId||variant.status!==VariantStatus.ACTIVE||variant.product.status!==ProductStatus.ACTIVE||!variant.product.customizationEligible)throw new DesignError("DESIGN_UNAVAILABLE","This product variant cannot be customized.",409);
     const assignedId=variant.customizationTemplateId??variant.product.defaultCustomizationTemplateId;
     if(!assignedId||assignedId!==input.templateId||variant.product.productFamily!==input.productFamily)throw new DesignError("DESIGN_UNAVAILABLE","This customization template is unavailable for the selected product.",409);
     const template=templateDto(await tx.productCustomizationTemplate.findUnique({where:{id:assignedId},select:templateSelect}));
     if(!template||template.version!==input.templateVersion||template.productFamily!==input.productFamily)throw new DesignError("DESIGN_UNAVAILABLE","This customization template is unavailable for the selected product.",409);
-    const configuration=canonicalDesignV2({template,productFamily:input.productFamily,surfaces:input.surfaces});
+    const allowedKeys=permittedPrintAreaKeys(template.printAreas.map(area=>area.printAreaKey),variant.printAreas.map(area=>area.customizationPrintArea.printAreaKey));
+    const effectiveTemplate={...template,printAreas:template.printAreas.filter(area=>allowedKeys.includes(area.printAreaKey))};
+    const configuration=canonicalDesignV2({template:effectiveTemplate,productFamily:input.productFamily,surfaces:input.surfaces});
     const {assetIds}=assetIdsFromConfiguration(configuration),assets=await tx.uploadedAsset.findMany({where:{id:{in:assetIds},ownerKeyHash,status:AssetStatus.READY},select:{id:true,sha256:true}});
     if(!assetIds.length||assets.length!==assetIds.length||assets.some((asset)=>!asset.sha256))throw new DesignError("ASSET_UNAVAILABLE","Upload and verify every artwork file before saving.",409);
     const hashes=Object.fromEntries(assets.map((asset)=>[asset.id,asset.sha256!])),designHash=hashDesign(input.productId,input.variantId,configuration,hashes),existing=await tx.design.findFirst({where:{ownerKeyHash,designHash,status:{in:[DesignStatus.READY,DesignStatus.LOCKED]}},select:{id:true,version:true,configuration:true,assetMemberships:{select:{assetId:true}}}});

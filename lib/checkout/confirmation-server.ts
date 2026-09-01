@@ -1,6 +1,6 @@
 import "server-only";
 import type { Prisma, PrismaClient } from "../generated/prisma/client.ts";
-import { parseCheckoutIntentSnapshot, type CheckoutIntentSnapshotV4 } from "../payments/stripe/checkout-intent.ts";
+import { parseAuthorizedCheckoutSnapshot } from "../payments/stripe/checkout-intent.ts";
 import type { ConfirmationOrder, PurchasedCartIdentity } from "./confirmation.ts";
 
 export const confirmationOrderSelect = {
@@ -31,14 +31,24 @@ export function projectConfirmationOrder(order: ConfirmationOrderRecord): Confir
 }
 
 export function projectPurchasedCart(intent: CheckoutIntentWithSnapshot): PurchasedCartIdentity | null {
-  if (!intent.cartId || !intent.cartRevision) return null;
-  const snapshot = parseCheckoutIntentSnapshot(intent.snapshot);
-  if (snapshot.schemaVersion !== 4) return null;
-  const v4 = snapshot as CheckoutIntentSnapshotV4;
+  if (!intent.cartId) return null;
+  const snapshot = parseAuthorizedCheckoutSnapshot(intent.snapshot);
+  const stableLineId = (line: (typeof snapshot.lines)[number]) => {
+    if (line.lineId) return line.lineId;
+    try {
+      const identity: unknown = JSON.parse(line.lineIdentity);
+      if (!Array.isArray(identity) || identity.length !== 3 || typeof identity[0] !== "string" || !identity[0] || identity[1] !== line.productVariantId || identity[2] !== line.designId) return null;
+      return identity[0];
+    } catch {
+      return null;
+    }
+  };
+  const lines = snapshot.lines.map((line) => ({ lineId: stableLineId(line), quantity: line.quantity }));
+  if (lines.some((line) => line.lineId === null)) return null;
   return {
     cartId: intent.cartId,
-    cartRevision: intent.cartRevision,
-    lines: (v4.items as Array<{ lineId: string; quantity: number }>).map((item) => ({ lineId: item.lineId, quantity: item.quantity })),
+    cartRevision: intent.cartRevision ?? snapshot.cartRevision ?? 1,
+    lines: lines as PurchasedCartIdentity["lines"],
   };
 }
 

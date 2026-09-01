@@ -41,6 +41,10 @@ export default function ConfirmationClient({ sessionId }: { sessionId: string })
           httpStatus: response.status,
           status: next.status,
           hasOrder: "order" in next,
+          hydrated,
+          purchasedCartId: next.status === "ORDER_CONFIRMED" ? next.purchasedCart?.cartId ?? null : null,
+          purchasedCartRevision: next.status === "ORDER_CONFIRMED" ? next.purchasedCart?.cartRevision ?? null : null,
+          purchasedLineIds: next.status === "ORDER_CONFIRMED" ? next.purchasedCart?.lines.map((line) => line.lineId) ?? [] : [],
           response: next,
         });
         if (lastObservedStatusRef.current !== next.status) {
@@ -51,7 +55,16 @@ export default function ConfirmationClient({ sessionId }: { sessionId: string })
           lastObservedStatusRef.current = next.status;
         }
         setResult(next);
-        if (next.status === "ORDER_CONFIRMED" && next.purchasedCart) clearPurchased(next.purchasedCart);
+        if (next.status === "ORDER_CONFIRMED" && next.purchasedCart) {
+          confirmationLog("CONFIRMATION_CLEAR_PURCHASED_CALL", {
+            status: next.status,
+            hydrated,
+            purchasedCartId: next.purchasedCart.cartId,
+            purchasedCartRevision: next.purchasedCart.cartRevision,
+            purchasedLineIds: next.purchasedCart.lines.map((line) => line.lineId),
+          });
+          clearPurchased(next.purchasedCart);
+        }
         if (next.status === "ORDER_CONFIRMED" || next.status === "PAID_ORDER_READY") {
           setTimedOut(false);
           return;

@@ -1,6 +1,6 @@
 import "server-only";
 import type { PrismaClient } from "../generated/prisma/client.ts";
-import { parseCheckoutIntentSnapshot } from "../payments/stripe/checkout-intent.ts";
+import { parseAuthorizedCheckoutSnapshot } from "../payments/stripe/checkout-intent.ts";
 import { assetLifecycleConfig } from "./lifecycle-config.ts";
 import type { AssetEligibility } from "./lifecycle-types.ts";
 import { evaluatePaidArtifactCoverage } from "./paid-artifact-coverage.ts";
@@ -32,7 +32,7 @@ export function createAssetEligibilityService(database: PrismaClient, config = a
     });
     for (const intent of activeIntents) {
       try {
-        if (parseCheckoutIntentSnapshot(intent.snapshot).items.some((line) => line.designSnapshot?.assets.some((item) => item.id === assetId))) return result(assetId, "blocked", "BLOCKED_BY_ACTIVE_CHECKOUT", asset.byteSize);
+        if (parseAuthorizedCheckoutSnapshot(intent.snapshot).lines.some((line) => line.designSnapshot?.assets.some((item) => item.id === assetId))) return result(assetId, "blocked", "BLOCKED_BY_ACTIVE_CHECKOUT", asset.byteSize);
       } catch { if (mightReferenceAsset(intent.snapshot, assetId)) return result(assetId, "incident", "INCIDENT_MALFORMED_SNAPSHOT", asset.byteSize); }
     }
     const orderItems = await database.orderItem.findMany({ where: { designId: { not: null } }, select: { designSnapshot: true } });
