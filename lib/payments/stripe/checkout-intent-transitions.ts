@@ -1,0 +1,9 @@
+import type { PrismaClient } from "../../generated/prisma/client.ts";
+
+type Writer = Pick<PrismaClient, "checkoutIntent">;
+type Status = "CREATED" | "SESSION_CREATED" | "PAYMENT_RECEIVED" | "ORDER_CREATED" | "REVIEW_REQUIRED" | "SESSION_CREATION_FAILED";
+async function transition(database: Writer, id: string, from: Status[], to: Status, data: Record<string, unknown> = {}) { const update = await database.checkoutIntent.updateMany({ where: { id, status: { in: from } }, data: { status: to, ...data } }); if (update.count) return; const current = await database.checkoutIntent.findUnique({ where: { id }, select: { status: true, paymentRecord: { select: { order: { select: { id: true } } } } } }); if (current?.status === "ORDER_CREATED" && current.paymentRecord?.order) return; if (current?.status === to && to !== "ORDER_CREATED") return; throw new Error(`Invalid CheckoutIntent transition ${current?.status ?? "MISSING"} -> ${to} for ${id}.`); }
+export const markPaymentReceived = (database: Writer, id: string) => transition(database, id, ["CREATED", "SESSION_CREATED", "PAYMENT_RECEIVED"], "PAYMENT_RECEIVED");
+export const markSessionCreated = (database: Writer, input: { id: string; stripeCheckoutSessionId: string; stripeCheckoutSessionExpiresAt: Date | null }) => transition(database, input.id, ["CREATED", "SESSION_CREATION_FAILED"], "SESSION_CREATED", { stripeCheckoutSessionId: input.stripeCheckoutSessionId, stripeCheckoutSessionExpiresAt: input.stripeCheckoutSessionExpiresAt });
+export const markOrderCreated = (database: Writer, id: string) => transition(database, id, ["PAYMENT_RECEIVED"], "ORDER_CREATED");
+export const markReviewRequired = (database: Writer, id: string) => transition(database, id, ["CREATED", "SESSION_CREATED", "PAYMENT_RECEIVED", "REVIEW_REQUIRED"], "REVIEW_REQUIRED");

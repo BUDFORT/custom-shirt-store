@@ -37,7 +37,7 @@ test("customerMockups persistence source is the template model", async () => {
   const schema = await read("prisma/schema.prisma");
   const repo = await read("lib/admin/customization/templates/repository.ts");
   assert.match(schema, /customerMockups\s+Json\?/);
-  assert.match(repo, /customerMockups:true/);
+  assert.match(repo, /customerMockups:\s*true/);
 });
 
 test("configured Mylar front and back resolve from template authority", () => {

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 process.env.DATABASE_URL??="postgresql://user:password@localhost:5432/cx4a_authority_test";
-const { markOrderCreated,markPaymentReceived,markReviewRequired,markSessionCreated }=await import("../lib/payments/stripe/checkout-intent-repository.ts");
+const { markOrderCreated,markPaymentReceived,markReviewRequired,markSessionCreated }=await import("../lib/payments/stripe/checkout-intent-transitions.ts");
 
 type Row={id:string;status:string;stripeCheckoutSessionId:string|null;stripeCheckoutSessionExpiresAt:Date|null;paymentRecord?:{order:{id:string}|null}|null};
 function transitionDb(initial:Row){let row={...initial};const matches=(where:Record<string,unknown>)=>{

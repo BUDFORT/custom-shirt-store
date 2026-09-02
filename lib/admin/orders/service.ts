@@ -1,4 +1,4 @@
-import type { PrismaClient } from "../../generated/prisma/client.ts";
+import type { CustomerNotificationType, PrismaClient } from "../../generated/prisma/client.ts";
 import { productionArtifactMode } from "../../production-artifacts/config.ts";
 import type { AdminPrincipal } from "../auth/types.ts";
 import { AdminAuthError } from "../auth/errors.ts";
@@ -62,7 +62,7 @@ export function createAdminOrdersService(database: PrismaClient) {
           await tx.customerNotificationOutbox.create({
             data: {
               orderId: order.id,
-              type: input.toStatus,
+              type: input.toStatus as CustomerNotificationType,
               orderVersion: input.expectedVersion + 1,
               recipientEmail: order.email,
               payload: { orderNumber: order.orderNumber, fulfillmentStatus: input.toStatus, occurredAt: now.toISOString(), ...(input.shipment ? { shipment: input.shipment } : {}) },

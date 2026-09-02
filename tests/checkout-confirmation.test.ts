@@ -55,7 +55,7 @@ test("ORDER_CONFIRMED response preserves order and purchased cart identity", () 
 });
 
 test("embedded checkout persists the cart revision needed by confirmation", () => {
-  assert.match(intentRepository, /cartRevision: input\.snapshot\.cartRevision/);
+  assert.match(intentRepository, /cartRevision:\s*input\.snapshot\.cartRevision/);
 });
 
 test("confirmation client settles only authoritative confirmed carts", () => {

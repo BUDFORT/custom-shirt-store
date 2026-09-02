@@ -1,5 +1,5 @@
 import "server-only";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { Prisma, PrismaClient } from "../../generated/prisma/client.ts";
 import { designAssetStorage } from "../../designs/storage/index.ts";
 import { buildSourceArtifactClaims } from "../../production-artifacts/claims.ts";
@@ -15,10 +15,11 @@ import {
   markOrderCreated as markCheckoutIntentOrderCreated,
   markPaymentReceived as markCheckoutIntentPaymentReceived,
   markReviewRequired as markCheckoutIntentReviewRequired,
-} from "./checkout-intent-repository.ts";
+} from "./checkout-intent-transitions.ts";
 import { StripePaymentError } from "./errors.ts";
 import type { VerifiedCheckoutFacts, WebhookResult } from "./webhook-types.ts";
 import { createInventoryTransaction } from "../../inventory/ledger.ts";
+import { createCustomerEmailOutbox } from "../../customer-email/outbox.ts";
 
 type ReviewReason =
   | "INTENT_NOT_FOUND"
@@ -45,6 +46,13 @@ const stripeLogIdentity = (input: VerifiedCheckoutFacts) => ({
 });
 const orderNumber = (now: Date) =>
   `TF-${now.toISOString().slice(0, 10).replaceAll("-", "")}-${randomUUID().slice(0, 8).toUpperCase()}`;
+const guestAccessToken = () => randomBytes(32).toString("base64url");
+const tokenDigest = (token: string) => createHash("sha256").update(token).digest("hex");
+const siteUrl = () => (process.env.SITE_URL ?? "http://localhost:3000").replace(/\/$/, "");
+const guestAccessExpiry = (now: Date) => {
+  const days = Number(process.env.GUEST_ORDER_ACCESS_TTL_DAYS ?? "90");
+  return new Date(now.getTime() + (Number.isInteger(days) && days > 0 ? days : 90) * 86_400_000);
+};
 function compare(
   snapshot: AuthorizedCheckoutSnapshot,
   snapshotHash: string,
@@ -436,6 +444,7 @@ export function createPaymentReconciliationService(database: PrismaClient) {
               }
             }
           }
+          const guestToken = snapshot.customerId ? null : guestAccessToken();
           const shipping = await tx.address.create({
               data: input.shippingAddress,
             }),
@@ -469,6 +478,7 @@ export function createPaymentReconciliationService(database: PrismaClient) {
                 stripeCheckoutSessionId:
                   payment.checkoutIntent.stripeCheckoutSessionId,
                 stripePaymentIntentId: payment.stripePaymentIntentId,
+                ...(guestToken ? { guestAccessTokenDigest: tokenDigest(guestToken), guestAccessExpiresAt: guestAccessExpiry(payment.paidAt) } : {}),
               },
               select: { id: true, orderNumber: true },
             });
@@ -551,6 +561,30 @@ export function createPaymentReconciliationService(database: PrismaClient) {
                 });
             }
           }
+          const accessUrl = snapshot.customerId
+            ? `${siteUrl()}/account/orders/${created.id}`
+            : `${siteUrl()}/orders/guest/${created.id}?token=${encodeURIComponent(guestToken!)}`;
+          await tx.customerNotificationOutbox.create({
+            data: {
+              orderId: created.id,
+              type: "ORDER_CONFIRMED",
+              orderVersion: 1,
+              recipientEmail: input.customer.email,
+              payload: asJson({
+                kind: "ORDER_CONFIRMED",
+                order: {
+                  orderNumber: created.orderNumber,
+                  customerName: input.customer.name ?? null,
+                  accessUrl,
+                  currency: snapshot.currency,
+                  totalCents: input.totalCents,
+                  // Future Studio-owned item mockup snapshots fit here without
+                  // giving email access to private artwork storage.
+                  items: snapshot.lines.map((line) => ({ productName: line.productNameSnapshot, variantDescription: line.variantDescriptionSnapshot, quantity: line.quantity })),
+                },
+              }),
+            },
+          });
           const designIds = custom.map((line) => line.designId!);
           if (designIds.length)
             await tx.design.updateMany({
@@ -644,6 +678,14 @@ export function createPaymentReconciliationService(database: PrismaClient) {
       );
     }
   }
+  async function deliverEmailAfterCommit() {
+    try {
+      await createCustomerEmailOutbox(database).deliverBatch(25);
+    } catch (error) {
+      // Email configuration/outage is deliberately outside payment reconciliation.
+      console.error(JSON.stringify({ eventName: "customer_email.dispatch_unavailable", errorMessage: error instanceof Error ? error.message : undefined }));
+    }
+  }
   return {
     async processVerifiedPayment(input: VerifiedCheckoutFacts) {
       for (let attempt = 0; attempt < 5; attempt++) {
@@ -671,6 +713,8 @@ export function createPaymentReconciliationService(database: PrismaClient) {
             result.orderId
           )
             await materializeAfterCommit(result.orderId);
+          if (result.status === "processed" || result.status === "duplicate")
+            await deliverEmailAfterCommit();
           return result;
         } catch (error) {
           if (retryableConflict(error)) {

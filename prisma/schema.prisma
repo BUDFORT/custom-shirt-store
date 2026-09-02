@@ -13,6 +13,11 @@ enum ProductStatus {
   ARCHIVED
 }
 
+enum ProductPurchaseMode {
+  READY_TO_SHIP
+  CUSTOMIZE
+}
+
 enum CategoryStatus {
   ACTIVE
   ARCHIVED
@@ -45,8 +50,18 @@ enum FulfillmentStatus {
 
 enum CustomerNotificationStatus {
   PENDING
+  PROCESSING
   SENT
   FAILED
+}
+
+enum CustomerNotificationType {
+  ORDER_CONFIRMED
+  IN_PRODUCTION
+  READY_TO_SHIP
+  SHIPPED
+  COMPLETED
+  CANCELLED
 }
 
 enum AdminRole {
@@ -279,6 +294,7 @@ model Product {
   accent                         String
   status                         ProductStatus                 @default(DRAFT)
   customizationEligible          Boolean                       @default(false)
+  purchaseMode                   ProductPurchaseMode          @default(READY_TO_SHIP)
   shippingClass                  ProductShippingClass          @default(UNSUPPORTED)
   taxClass                       ProductTaxClass               @default(UNSUPPORTED)
   productFamily                  ProductFamily                 @default(APPAREL)
@@ -626,6 +642,8 @@ model Order {
   paymentRecord                         PaymentRecord?          @relation(fields: [paymentRecordId], references: [id], onDelete: Restrict)
   fulfillmentEvents                     OrderFulfillmentEvent[]
   customerNotifications                 CustomerNotificationOutbox[]
+  guestAccessTokenDigest                String?                 @unique
+  guestAccessExpiresAt                  DateTime?
   shipments                             OrderShipment[]
   createdAt                             DateTime                @default(now())
   updatedAt                             DateTime                @updatedAt
@@ -655,13 +673,16 @@ model CustomerNotificationOutbox {
   id           String                     @id @default(cuid())
   orderId      String
   order         Order                      @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  type          FulfillmentStatus
+  type          CustomerNotificationType
   orderVersion  Int
   recipientEmail String
   payload       Json
   status        CustomerNotificationStatus @default(PENDING)
   sentAt        DateTime?
   lastError     String?
+  attemptCount  Int                        @default(0)
+  nextAttemptAt DateTime                   @default(now())
+  processingAt  DateTime?
   createdAt     DateTime                   @default(now())
   updatedAt     DateTime                   @updatedAt
 

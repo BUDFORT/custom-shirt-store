@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash, timingSafeEqual } from "node:crypto";
 import type { FulfillmentStatus, OrderStatus, Prisma, PrismaClient } from "../../generated/prisma/client.ts";
 import { prisma } from "../../prisma.ts";
 import type { CustomerFulfillmentStatus, CustomerOrderDetailDto, CustomerOrderHistoryDto, CustomerOrderStatus } from "./types.ts";
@@ -62,4 +63,16 @@ export function createCustomerOrderHistoryRepository(database: Pick<PrismaClient
     return row ? projectOrderDetail(row) : null;
   } };
 }
+
+export function createGuestOrderRepository(database: Pick<PrismaClient, "order">) {
+  return {
+    async detail(orderId: string, token: string, now = new Date()): Promise<CustomerOrderDetailDto | null> {
+      const digest = createHash("sha256").update(token).digest("hex");
+      const row = await database.order.findFirst({ where: { id: orderId, customerId: null, guestAccessExpiresAt: { gt: now }, paymentRecord: durableOrderPaymentRecordWhere() }, select: { ...orderDetailSelect, guestAccessTokenDigest: true } });
+      if (!row?.guestAccessTokenDigest || row.guestAccessTokenDigest.length !== digest.length || !timingSafeEqual(Buffer.from(row.guestAccessTokenDigest), Buffer.from(digest))) return null;
+      return projectOrderDetail(row);
+    },
+  };
+}
 export const customerOrderHistoryRepository = createCustomerOrderHistoryRepository(prisma);
+export const guestOrderRepository = createGuestOrderRepository(prisma);
